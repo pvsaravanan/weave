@@ -70,15 +70,33 @@ describe('importing mind maps', () => {
   it('reads FreeMind files, folded branches included', async () => {
     const { parseMindmapFile } = await import('../src/mindmap');
     const mm = `<map version="1.0.1"><node TEXT="Trip"><node TEXT="Packing" FOLDED="true"><node TEXT="Passport"/></node><node><richcontent TYPE="NODE"><html><body><p>Booking  <b>flights</b></p></body></html></richcontent></node></node></map>`;
-    expect(shape(parseMindmapFile(mm)!)).toEqual({ t: 'Trip', c: [{ t: 'Packing', c: [{ t: 'Passport', c: [] }], f: true }, { t: 'Booking flights', c: [] }] });
+    expect(shape(parseMindmapFile(mm)!)).toEqual({
+      t: 'Trip',
+      c: [
+        { t: 'Packing', c: [{ t: 'Passport', c: [] }], f: true },
+        { t: 'Booking flights', c: [] },
+      ],
+    });
   });
 
   it('reads OPML outlines; several top outlines hang off the title', async () => {
     const { parseMindmapFile } = await import('../src/mindmap');
     const one = `<opml version="2.0"><body><outline text="Plan"><outline text="A"/><outline title="B"/></outline></body></opml>`;
-    expect(shape(parseMindmapFile(one)!)).toEqual({ t: 'Plan', c: [{ t: 'A', c: [] }, { t: 'B', c: [] }] });
+    expect(shape(parseMindmapFile(one)!)).toEqual({
+      t: 'Plan',
+      c: [
+        { t: 'A', c: [] },
+        { t: 'B', c: [] },
+      ],
+    });
     const many = `<opml version="2.0"><head><title>Notes</title></head><body><outline text="X"/><outline text="Y"/></body></opml>`;
-    expect(shape(parseMindmapFile(many)!)).toEqual({ t: 'Notes', c: [{ t: 'X', c: [] }, { t: 'Y', c: [] }] });
+    expect(shape(parseMindmapFile(many)!)).toEqual({
+      t: 'Notes',
+      c: [
+        { t: 'X', c: [] },
+        { t: 'Y', c: [] },
+      ],
+    });
   });
 
   it('turns down anything else', async () => {

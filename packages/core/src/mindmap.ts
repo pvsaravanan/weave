@@ -235,12 +235,25 @@ export function parseMindmapFile(source: string): MindNode | null {
     if (++count > MAX_NODES) return null;
     const rich = kids(el, 'richcontent').find((r) => (r.getAttribute('TYPE') ?? 'NODE').toUpperCase() === 'NODE');
     const text = clean(el.getAttribute('TEXT')) || clean(rich?.textContent);
-    return { id: uid(), text, children: kids(el, 'node').map(fromFreemind).filter((n): n is MindNode => !!n), ...(el.getAttribute('FOLDED') === 'true' ? { collapsed: true } : {}) };
+    return {
+      id: uid(),
+      text,
+      children: kids(el, 'node')
+        .map(fromFreemind)
+        .filter((n): n is MindNode => !!n),
+      ...(el.getAttribute('FOLDED') === 'true' ? { collapsed: true } : {}),
+    };
   };
   const fromOutline = (el: Element): MindNode | null => {
     if (++count > MAX_NODES) return null;
     const text = clean(el.getAttribute('text')) || clean(el.getAttribute('title'));
-    return { id: uid(), text, children: kids(el, 'outline').map(fromOutline).filter((n): n is MindNode => !!n) };
+    return {
+      id: uid(),
+      text,
+      children: kids(el, 'outline')
+        .map(fromOutline)
+        .filter((n): n is MindNode => !!n),
+    };
   };
 
   const root = doc.documentElement;

@@ -6671,3 +6671,10 @@ input.frame-title.editing {
   margin-right: 4px;
   vertical-align: -2px;
 }
+/* while exporting: a drawn box over an embed the export can't draw */
+.export-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}

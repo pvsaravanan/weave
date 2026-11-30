@@ -120,7 +120,7 @@ export function SiteBadge({ url, size = 'md' }: { url: string; size?: 'sm' | 'md
   const name = host.split('.').find((p) => !['m', 'app', 'docs', 'en', 'blog'].includes(p)) ?? host;
   const letter = (name.match(/[a-z0-9]/i)?.[0] ?? '·').toUpperCase();
   return (
-    <span className={`site-badge${src ? ' has-icon' : ''}`} data-size={size} aria-hidden>
+    <span className={`site-badge${src ? ' has-icon' : ''}`} data-size={size} data-letter={letter} aria-hidden>
       {src ? (
         <img
           key={src}

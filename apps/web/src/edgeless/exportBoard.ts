@@ -88,6 +88,88 @@ export function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/* ---------- pictures from other sites ---------- */
+
+const isExternal = (src: string) => /^https?:/i.test(src) && !src.startsWith(location.origin);
+
+/** A fetched picture as a data URL (from its bytes and type). */
+async function responseToDataUrl(res: Response): Promise<string> {
+  const type = (res.headers.get('content-type') ?? 'image/png').split(';')[0];
+  if (!type.startsWith('image/')) throw new Error('not a picture');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
+}
+
+const escapeXml = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** A site's initial on a tile (for a bookmark icon the site won't let us draw). */
+export function letterTile(letter: string): string {
+  return svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#eef0f3"/><text x="32" y="43" text-anchor="middle" font-family="-apple-system,Segoe UI,Arial,sans-serif" font-size="32" font-weight="600" fill="#3c4149">${escapeXml(letter)}</text></svg>`,
+  );
+}
+
+/** A labelled stand-in for a picture or embed from `host` that can't be drawn. */
+export function standIn(host: string, w: number, h: number): string {
+  const W = Math.max(40, Math.round(w));
+  const H = Math.max(30, Math.round(h));
+  const fs = Math.max(10, Math.min(16, W / 14));
+  return svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="8" fill="#f3f4f6" stroke="#d6d9de" stroke-dasharray="6 4"/><text x="${W / 2}" y="${H / 2 + fs / 3}" text-anchor="middle" font-family="-apple-system,Segoe UI,Arial,sans-serif" font-size="${fs}" fill="#6b7280">${escapeXml(host)}</text></svg>`,
+  );
+}
+
+const hostOf = (src: string) => {
+  try {
+    return new URL(src).hostname.replace(/^www\./, '');
+  } catch {
+    return 'external content';
+  }
+};
+
+/**
+ * Get pictures from other sites ready to draw: fetched with CORS and swapped in as data URLs;
+ * where a site doesn't allow that, a stand-in (a bookmark's initial, or a labelled box). Loaded
+ * embeds (iframes) are covered by a labelled box. Returns a function that puts everything back.
+ */
+export async function prepareExternal(layer: HTMLElement): Promise<() => void> {
+  const undo: (() => void)[] = [];
+  const imgs = [...layer.querySelectorAll('img')].filter((img) => isExternal(img.getAttribute('src') ?? ''));
+  await Promise.all(
+    imgs.map(async (img) => {
+      const src = img.getAttribute('src')!;
+      let next: string;
+      try {
+        const res = await fetch(src, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error(String(res.status));
+        next = await responseToDataUrl(res);
+      } catch {
+        const letter = img.closest<HTMLElement>('.site-badge')?.dataset.letter;
+        next = letter ? letterTile(letter) : standIn(hostOf(src), img.width || img.clientWidth || 160, img.height || img.clientHeight || 100);
+      }
+      img.setAttribute('src', next);
+      undo.push(() => img.setAttribute('src', src));
+    }),
+  );
+  for (const frame of layer.querySelectorAll('iframe')) {
+    const cover = document.createElement('img');
+    cover.className = 'export-cover';
+    cover.alt = '';
+    cover.src = standIn(hostOf(frame.getAttribute('src') ?? ''), frame.clientWidth || 320, frame.clientHeight || 180);
+    const prev = frame.style.visibility;
+    frame.style.visibility = 'hidden';
+    frame.after(cover);
+    undo.push(() => {
+      cover.remove();
+      frame.style.visibility = prev;
+    });
+  }
+  return () => undo.forEach((f) => f());
+}
+
 /** Export and download. Returns how many pages or images were made. */
 export async function exportBoard(
   kind: ExportKind,
@@ -101,7 +183,12 @@ export async function exportBoard(
   const areas = exportAreas(kind, elements, selection, frames);
   if (!areas.length) return 0;
   const images: { blob: Blob; area: Rect }[] = [];
-  for (const area of areas) images.push({ blob: await renderArea(layer, area, background), area });
+  const restore = await prepareExternal(layer);
+  try {
+    for (const area of areas) images.push({ blob: await renderArea(layer, area, background), area });
+  } finally {
+    restore();
+  }
   if (kind.startsWith('png')) saveBlob(images[0].blob, `${name}.png`);
   else saveBlob(await buildPdf(images), `${name}.pdf`);
   return images.length;

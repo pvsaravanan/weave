@@ -6,7 +6,7 @@ const toBlob = vi.fn(async () => new Blob([PNG], { type: 'image/png' }));
 vi.mock('html-to-image', () => ({ toBlob }));
 // a 1×1 PNG
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
-const { buildPdf, bytesOf, exportAreas, renderArea } = await import('../src/edgeless/exportBoard');
+const { buildPdf, bytesOf, exportAreas, renderArea, prepareExternal, letterTile } = await import('../src/edgeless/exportBoard');
 
 const shape = (id: string, x: number, y: number) =>
   ({ id, type: 'shape', shape: 'rect', x, y, w: 100, h: 50, fill: '', stroke: '', strokeWidth: 1, text: '', textColor: '', fontSize: 14 }) as SurfaceElement;
@@ -49,5 +49,36 @@ describe('exporting the board', () => {
     const pdf = await PDFDocument.load(new Uint8Array(await bytesOf(out)));
     expect(pdf.getPageCount()).toBe(2);
     expect(pdf.getPage(0).getSize()).toEqual({ width: 600, height: 337.5 });
+  });
+
+  it('swaps pictures from other sites for drawable copies, or stand-ins, and puts them back', async () => {
+    const layer = document.createElement('div');
+    layer.innerHTML = `
+      <img id="ok" src="https://images.example.com/a.png">
+      <span class="site-badge" data-letter="G"><img id="icon" src="https://www.google.com/s2/favicons?domain=github.com&sz=64"></span>
+      <img id="refused" src="https://private.example.org/b.png" width="200" height="120">
+      <img id="local" src="data:image/png;base64,AAAA">
+      <div><iframe src="https://www.youtube-nocookie.com/embed/x" width="320" height="180"></iframe></div>`;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) =>
+        String(url).includes('images.example.com') ? new Response(PNG, { headers: { 'content-type': 'image/png' } }) : Promise.reject(new TypeError('CORS')),
+      );
+    const restore = await prepareExternal(layer);
+    const src = (id: string) => layer.querySelector(`#${id}`)!.getAttribute('src')!;
+    expect(src('ok').startsWith('data:image/png')).toBe(true);
+    expect(src('icon')).toBe(letterTile('G'));
+    expect(decodeURIComponent(src('refused'))).toContain('private.example.org');
+    expect(src('local')).toBe('data:image/png;base64,AAAA');
+    expect(fetchMock).toHaveBeenCalledTimes(3); // only pictures from other sites
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    expect(layer.querySelector('iframe')!.style.visibility).toBe('hidden');
+    expect(decodeURIComponent(layer.querySelector<HTMLImageElement>('.export-cover')!.src)).toContain('youtube-nocookie.com');
+    restore();
+    expect(src('ok')).toBe('https://images.example.com/a.png');
+    expect(src('refused')).toBe('https://private.example.org/b.png');
+    expect(layer.querySelector('.export-cover')).toBeNull();
+    expect(layer.querySelector('iframe')!.style.visibility).toBe('');
+    fetchMock.mockRestore();
   });
 });

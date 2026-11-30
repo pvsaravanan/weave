@@ -6,7 +6,10 @@ import type { BrushElement, MindmapElement, SurfaceElement } from '@weave/model/
 
 vi.mock('idb-keyval', async () => (await import('@weave/test-utils/idbMock')).idbMock);
 const pickFile = vi.fn();
-vi.mock('../src/components/ui', async (orig) => ({ ...(await orig<typeof import('../src/components/ui')>()), pickFile: (...args: unknown[]) => pickFile(...args) }));
+vi.mock('../src/components/ui', async (orig) => ({
+  ...(await orig<typeof import('../src/components/ui')>()),
+  pickFile: (...args: unknown[]) => pickFile(...args),
+}));
 const { useStore } = await import('@weave/store/store');
 const { Edgeless } = await import('../src/edgeless/Edgeless');
 const { TEMPLATES } = await import('../src/edgeless/templates');
