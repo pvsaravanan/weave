@@ -1,0 +1,27 @@
+{
+  "name": "@weave/store",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Weave state and persistence: IndexedDB storage, undo history, file storage, workspace import/export and the single-tab lock.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@weave/core": "*",
+    "@weave/model": "*",
+    "idb-keyval": "6.2.1",
+    "immer": "10.1.1",
+    "zustand": "4.5.5"
+  },
+  "peerDependencies": {
+    "react": "18.3.1"
+  },
+  "devDependencies": {
+    "@weave/test-utils": "*"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@weave/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Framework-free Weave logic: database engine and formulas, Markdown/HTML/CSV conversion, sanitising, dates and geometry.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@weave/model": "*",
+    "nanoid": "5.1.16"
+  }
+}

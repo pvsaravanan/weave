@@ -1,0 +1,13 @@
+{
+  "name": "@weave/model",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Data model shared by every Weave package: workspaces, docs, blocks, databases and canvas elements.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
