@@ -32,13 +32,16 @@ export interface ElProps<T extends SurfaceElement> {
   onDoneEditing: () => void;
 }
 
-/** System font stacks for canvas text (nothing is downloaded). */
+/**
+ * Canvas text fonts. They ship with the app (open-licensed, served from Weave itself), so a board
+ * looks the same on every computer; system fonts after them only cover characters they lack.
+ */
 const FONT_STACKS: Record<CanvasFont, string> = {
   sans: 'var(--font-sans)',
-  serif: "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif",
-  mono: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace",
-  hand: "'Bradley Hand', 'Segoe Print', 'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', cursive",
-  rounded: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', 'Varela Round', var(--font-sans)",
+  serif: "'Lora Variable', Georgia, 'Times New Roman', serif",
+  mono: "'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace",
+  hand: "'Caveat Variable', 'Segoe Print', 'Comic Sans MS', cursive",
+  rounded: "'Nunito Variable', ui-rounded, var(--font-sans)",
 };
 export const FONT_LABELS: Record<CanvasFont, string> = { sans: 'Sans', serif: 'Serif', mono: 'Mono', hand: 'Hand-drawn', rounded: 'Rounded' };
 

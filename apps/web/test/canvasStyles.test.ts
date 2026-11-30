@@ -57,7 +57,7 @@ describe('shape and text styles', () => {
     const t = host.querySelector<HTMLElement>('.shape-text')!;
     expect(t.style.fontWeight).toBe('600');
     expect(t.style.fontStyle).toBe('italic');
-    expect(t.style.fontFamily).toContain('Georgia');
+    expect(t.style.fontFamily).toContain('Lora Variable'); // a font that ships with the app
     expect(t.classList.contains('align-left')).toBe(true);
     // older bold text reads as weight 700
     expect(textCss({ bold: true }).fontWeight).toBe(700);
