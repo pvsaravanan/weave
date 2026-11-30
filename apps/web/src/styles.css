@@ -7073,3 +7073,84 @@ input.frame-title.editing {
 .main-toolbar .tray-tool:hover {
   background: var(--bg-hover);
 }
+
+/* ---------- shape menu, selection handles, move grip ---------- */
+.sub-toolbar.shape-menu {
+  height: 60px;
+  padding: 0 14px;
+  border-radius: 16px;
+  gap: 4px;
+}
+.shape-menu .sep {
+  height: 30px;
+  margin: 0 12px;
+}
+.shape-kinds {
+  display: flex;
+  gap: 4px;
+}
+.shape-menu .shape-kinds button {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  color: var(--text-2);
+}
+.shape-menu .shape-kinds button.active {
+  background: var(--bg-hover);
+  color: var(--text);
+  box-shadow: none;
+}
+.pen-color span.no-fill {
+  background: repeating-conic-gradient(#d7d9dd 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+}
+.selection-box {
+  border-width: 2px;
+}
+.handle {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border-width: 2px;
+}
+.h-nw { left: -8px; top: -8px; }
+.h-ne { right: -8px; top: -8px; }
+.h-se { right: -8px; bottom: -8px; }
+.h-sw { left: -8px; bottom: -8px; }
+.h-n { left: calc(50% - 7px); top: -8px; }
+.h-s { left: calc(50% - 7px); bottom: -8px; }
+.h-e { right: -8px; top: calc(50% - 7px); }
+.h-w { left: -8px; top: calc(50% - 7px); }
+/* six dots at the top-left: drag the element by them */
+.move-grip {
+  position: absolute;
+  left: -30px;
+  top: 4px;
+  width: 16px;
+  height: 24px;
+  pointer-events: auto;
+  cursor: var(--cursor-grab);
+  background: radial-gradient(circle, var(--text-3) 2.2px, transparent 2.6px) 0 0 / 8px 8px;
+  opacity: 0.75;
+}
+.move-grip:hover {
+  opacity: 1;
+}
+/* quick-connect: plain arrows a little way out */
+.quick-connect {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  opacity: 1;
+}
+.quick-connect:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+  transform: none;
+}
+.quick-connect svg {
+  width: 18px;
+  height: 18px;
+}

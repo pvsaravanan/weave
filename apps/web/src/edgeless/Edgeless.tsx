@@ -33,7 +33,7 @@ import {
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
 import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type GapGuide, type Guide } from '@weave/core/canvas';
-import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type NoteKind, type Tool } from './Toolbars';
+import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, SHAPES, type FramePreset, type NoteKind, type Tool } from './Toolbars';
 import { parseEmbed } from '@weave/core/embeds';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
@@ -150,6 +150,8 @@ export function Edgeless({ docId }: { docId: string }) {
   const [marker, setMarker] = useState({ color: 'var(--c-yellow)', width: 18 });
   // what a new note starts as (the note tool's menu)
   const [noteKind, setNoteKind] = useState<NoteKind>('paragraph');
+  // the fill new shapes get (solid, no visible border; "no fill" draws an outline)
+  const [shapeColor, setShapeColor] = useState('var(--c-yellow)');
   // mind maps: the node picked (keyboard target), the one being typed in, and a drop target while dragging
   const [mindFocus, setMindFocus] = useState<{ el: string; node: string } | null>(null);
   const [mindEditing, setMindEditing] = useState<string | null>(null);
@@ -535,11 +537,12 @@ export function Edgeless({ docId }: { docId: string }) {
           y: p[1],
           w: 1,
           h: 1,
-          fill: 'var(--f-purple)',
-          stroke: 'var(--c-purple)',
+          fill: shapeColor,
+          // a solid shape's border is its own colour (so it can be shown later); no fill keeps an ink outline
+          stroke: shapeColor === 'transparent' ? 'var(--c-ink)' : shapeColor,
           strokeWidth: 2,
           text: '',
-          textColor: 'var(--c-ink)',
+          textColor: shapeColor === 'var(--c-ink)' || shapeColor === 'var(--c-purple)' ? '#ffffff' : 'var(--c-ink)',
           fontSize: 18,
         };
         ops.add(el);
@@ -948,7 +951,11 @@ export function Edgeless({ docId }: { docId: string }) {
           return;
         }
         // pressing C again while drawing connectors switches the kind of line
-        if (next === 'connector' && toolRef.current === 'connector') {
+        if (next === 'shape' && toolRef.current === 'shape') {
+          // S again: the next shape (Shift+S: the one before)
+          const kinds = SHAPES.map((s) => s.kind);
+          setShapeKind((k) => kinds[(kinds.indexOf(k) + (e.shiftKey ? kinds.length - 1 : 1)) % kinds.length]);
+        } else if (next === 'connector' && toolRef.current === 'connector') {
           const order: ConnectorMode[] = ['curve', 'elbow', 'straight'];
           setConnectorTool((m) => order[(order.indexOf(m) + 1) % order.length]);
         } else if (next) setTool(next);
@@ -1521,7 +1528,7 @@ export function Edgeless({ docId }: { docId: string }) {
     ? []
     : selected.length === 1 && selected[0].type === 'note'
       ? ['e', 'w']
-      : selected.length === 1 && (selected[0].type === 'text' || selected[0].type === 'sticker')
+      : selected.length === 1 && ['text', 'sticker', 'shape', 'image'].includes(selected[0].type)
         ? ['nw', 'ne', 'se', 'sw']
         : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
@@ -1612,6 +1619,10 @@ export function Edgeless({ docId }: { docId: string }) {
               <div className="rotate-handle" data-rotate="" title="Rotate (Shift: 15° steps)" />
             )}
             {locked && <span className="lock-badge" aria-label="Locked">🔒</span>}
+            {!editing && !locked && one && one.type !== 'connector' && (
+              // a grip to drag the element by (it counts as the element itself)
+              <span className="move-grip" data-el-id={one.id} title="Drag to move" aria-hidden />
+            )}
           </div>
         );
       })()}
@@ -1626,7 +1637,7 @@ export function Edgeless({ docId }: { docId: string }) {
         selBounds &&
         (['top', 'right', 'bottom', 'left'] as const).map((dir) => {
           const r = screen(selBounds);
-          const off = 22;
+          const off = 38;
           const pos =
             dir === 'top'
               ? { left: r.left + r.width / 2, top: r.top - off - (ROTATABLE.has(selected[0].type) ? 26 : 0) }
@@ -1738,6 +1749,8 @@ export function Edgeless({ docId }: { docId: string }) {
             onImportMindmap={() => void importMindmap()}
             noteKind={noteKind}
             setNoteKind={setNoteKind}
+            shapeColor={shapeColor}
+            setShapeColor={setShapeColor}
             onImage={() => void pickImage()}
             onLink={insertLink}
             onNoteImage={() => void fileInNote('image/*')}

@@ -224,4 +224,40 @@ describe('the illustrated toolbar', () => {
     await act(async () => select.click());
     expect(host.querySelector('.quick-tool[data-tip="Hand"]')!.getAttribute('data-tip-key')).toBe('H');
   });
+
+  it('the shape menu picks the kind and fill; S again cycles; one shape gets corner handles and a grip', async () => {
+    await act(async () => tray('Shapes').click());
+    expect([...host.querySelectorAll('.shape-kinds button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Rectangle',
+      'Ellipse',
+      'Diamond',
+      'Triangle',
+      'Rounded rectangle',
+    ]);
+    expect(host.querySelectorAll('.shape-menu .pen-color').length).toBe(11);
+    await key('s'); // S again: the next shape
+    expect(host.querySelector('.shape-kinds .active')!.getAttribute('aria-label')).toBe('Ellipse');
+    await act(async () => host.querySelector<HTMLButtonElement>('.shape-menu [aria-label="green"]')!.click());
+    await pointer(canvas(), 'pointerdown', 300, 300);
+    await pointer(window, 'pointerup', 300, 300);
+    const s = els().find((e) => e.type === 'shape')!;
+    expect(s).toMatchObject({ shape: 'ellipse', fill: 'var(--c-green)', stroke: 'var(--c-green)' });
+    expect([...host.querySelectorAll('.selection-box .handle')].map((h) => h.getAttribute('data-handle'))).toEqual(['nw', 'ne', 'se', 'sw']);
+    // drag by the grip
+    const grip = host.querySelector('.move-grip')!;
+    expect(grip.getAttribute('data-el-id')).toBe(s.id);
+    await pointer(grip, 'pointerdown', 200, 200, { metaKey: true });
+    await pointer(window, 'pointermove', 260, 230, { metaKey: true });
+    await pointer(window, 'pointerup', 260, 230);
+    expect([els().find((e) => e.id === s.id)!.x - s.x, els().find((e) => e.id === s.id)!.y - s.y]).toEqual([60, 30]);
+    // no fill draws an ink outline
+    await act(async () => tray('Shapes').click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.shape-menu [aria-label="no fill"]')!.click());
+    await pointer(canvas(), 'pointerdown', 800, 300);
+    expect(
+      els()
+        .filter((e) => e.type === 'shape')
+        .at(-1),
+    ).toMatchObject({ fill: 'transparent', stroke: 'var(--c-ink)' });
+  });
 });

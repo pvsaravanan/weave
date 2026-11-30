@@ -97,13 +97,17 @@ export type FramePreset = 'free' | keyof typeof FRAME_PRESETS;
 
 export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'brush' | 'highlighter' | 'eraser' | 'connector' | 'frame' | 'mindmap';
 
-const SHAPES: { kind: ShapeKind; icon: React.ComponentType<{ size?: number | string }>; label: string }[] = [
+const PEN_COLORS_BASE = ['var(--c-red)', 'var(--c-orange)', 'var(--c-yellow)', 'var(--c-green)', 'var(--c-blue)', 'var(--c-purple)', 'var(--c-pink)', 'var(--c-gray)', 'var(--c-ink)', '#ffffff'];
+
+export const SHAPES: { kind: ShapeKind; icon: React.ComponentType<{ size?: number | string }>; label: string }[] = [
   { kind: 'rect', icon: Square, label: 'Rectangle' },
-  { kind: 'rounded', icon: RectangleHorizontal, label: 'Rounded' },
   { kind: 'ellipse', icon: Circle, label: 'Ellipse' },
   { kind: 'diamond', icon: Diamond, label: 'Diamond' },
   { kind: 'triangle', icon: Triangle, label: 'Triangle' },
+  { kind: 'rounded', icon: RectangleHorizontal, label: 'Rounded rectangle' },
 ];
+/** Fills for new shapes: the drawing colours, plus no fill (an outline). */
+export const SHAPE_COLORS = [...PEN_COLORS_BASE, 'transparent'];
 
 
 export function MainToolbar({
@@ -124,6 +128,8 @@ export function MainToolbar({
   onImportMindmap,
   noteKind,
   setNoteKind,
+  shapeColor,
+  setShapeColor,
   onImage,
   onLink,
   onNoteImage,
@@ -147,6 +153,8 @@ export function MainToolbar({
   onImportMindmap: () => void;
   noteKind: NoteKind;
   setNoteKind: (k: NoteKind) => void;
+  shapeColor: string;
+  setShapeColor: (c: string) => void;
   onImage: () => void;
   onLink: (target: { docId: string } | { url: string }) => void;
   onNoteImage: () => void;
@@ -188,12 +196,38 @@ export function MainToolbar({
         />
       )}
       {tool === 'shape' && (
-        <div className="sub-toolbar">
-          {SHAPES.map((s) => (
-            <button key={s.kind} title={s.label} className={shapeKind === s.kind ? 'active' : ''} onClick={() => setShapeKind(s.kind)}>
-              <s.icon size={18} />
-            </button>
-          ))}
+        <div className="sub-toolbar shape-menu">
+          <div className="shape-kinds" role="radiogroup" aria-label="Shape">
+            {SHAPES.map((s) => (
+              <button
+                key={s.kind}
+                role="radio"
+                aria-checked={shapeKind === s.kind}
+                aria-label={s.label}
+                data-tip={s.label}
+                data-tip-key="S"
+                className={shapeKind === s.kind ? 'active' : ''}
+                onClick={() => setShapeKind(s.kind)}
+              >
+                <s.icon size={22} />
+              </button>
+            ))}
+          </div>
+          <span className="sep" />
+          <div className="pen-colors" role="radiogroup" aria-label="Fill">
+            {SHAPE_COLORS.map((c) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={shapeColor === c}
+                aria-label={colorName(c)}
+                className={`pen-color${shapeColor === c ? ' current' : ''}`}
+                onClick={() => setShapeColor(c)}
+              >
+                <span className={c === 'transparent' ? 'no-fill' : undefined} style={c === 'transparent' ? undefined : { background: c }} />
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {tool === 'mindmap' && (
@@ -427,7 +461,10 @@ function LinkButton({ docId, onLink, className = 'quick-tool' }: { docId: string
 }
 
 /** Drawing colours, in the menu's order (theme colours, so they suit light and dark boards). */
-export const PEN_COLORS = ['var(--c-red)', 'var(--c-orange)', 'var(--c-yellow)', 'var(--c-green)', 'var(--c-blue)', 'var(--c-purple)', 'var(--c-pink)', 'var(--c-gray)', 'var(--c-ink)', '#ffffff'];
+export const PEN_COLORS: string[] = PEN_COLORS_BASE;
+/** A colour's name for screen readers. */
+export const colorName = (c: string) => (c === 'transparent' ? 'no fill' : c === '#ffffff' ? 'white' : c.replace(/var\(--c-|\)/g, '').replace('ink', 'black'));
+
 /** The six widths of each drawing tool. */
 export const PEN_WIDTHS = { brush: [2, 4, 6, 8, 10, 12], highlighter: [10, 14, 18, 24, 30, 36] } as const;
 
@@ -483,7 +520,7 @@ function PenMenu({
             key={c}
             role="radio"
             aria-checked={pen.color === c}
-            aria-label={c.replace(/var\(--c-|\)/g, '').replace('#ffffff', 'white').replace('ink', 'black')}
+            aria-label={colorName(c)}
             className={`pen-color${pen.color === c ? ' current' : ''}`}
             onClick={() => setPen({ ...pen, color: c })}
           >
