@@ -13,7 +13,7 @@ import { elementOps } from '../store/ops';
 import { NoteEditor } from '../editor/NoteEditor';
 import { rectEdgePoint, smoothPath, type Rect } from '../lib/geometry';
 import { safeUrl } from '../lib/html';
-import { useFileUrl } from '../store/files';
+import { useFileUrl } from '../components/useFileUrl';
 
 export interface ElProps<T extends SurfaceElement> {
   docId: string;

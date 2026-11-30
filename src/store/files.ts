@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { get as idbGet, set as idbSet, keys as idbKeys, delMany } from 'idb-keyval';
 import type { DbAttachment } from './types';
 import { uid } from '../lib/id';
@@ -51,18 +50,6 @@ export function fileUrl(id: string): Promise<string | null> {
     urls.set(id, u);
   }
   return u;
-}
-
-export function useFileUrl(id: string | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    if (id) void fileUrl(id).then((u) => live && setUrl(u));
-    return () => {
-      live = false;
-    };
-  }, [id]);
-  return url;
 }
 
 /**

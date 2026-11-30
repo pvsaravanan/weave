@@ -22,7 +22,8 @@ import {
 import type { Block, DbAttachment } from '../store/types';
 import { blockOps } from '../store/ops';
 import { newBlock } from '../store/store';
-import { downloadAttachment, fileBlob, formatBytes, putFile, useFileUrl } from '../store/files';
+import { downloadAttachment, fileBlob, formatBytes, putFile } from '../store/files';
+import { useFileUrl } from '../components/useFileUrl';
 import { pickFile, toast } from '../components/ui';
 import type { BlockProps } from './Block';
 import { PdfPages } from './PdfPages';

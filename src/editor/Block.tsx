@@ -29,7 +29,7 @@ import { MenuDivider, MenuItem, Popover } from '../components/ui';
 import { DatabaseBlock } from './DatabaseBlock';
 import { databaseFromGrid } from '../lib/database';
 import { BookmarkBlock, FileBlock, filesToBlocks } from './ResourceBlocks';
-import { useFileUrl } from '../store/files';
+import { useFileUrl } from '../components/useFileUrl';
 
 export interface BlockProps {
   docId: string;
