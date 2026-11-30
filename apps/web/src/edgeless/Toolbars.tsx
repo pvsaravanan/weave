@@ -12,6 +12,9 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  Download,
+  FileDown,
+  Image as ImageIcon,
   ListOrdered,
   ArrowRightFromLine,
   ArrowLeftFromLine,
@@ -67,6 +70,7 @@ import { MenuButton, MenuItem } from '../components/ui';
 import { useMemo, useState } from 'react';
 import { boundsOf } from '@weave/core/geometry';
 import { EMOJI_STICKERS, STICKERS, TEMPLATES, type Template } from './templates';
+import type { ExportKind } from './exportBoard';
 import type { Alignment } from '@weave/core/canvas';
 
 const ALIGN: { how: Alignment; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
@@ -332,6 +336,10 @@ export function ZoomBar({
   onFit,
   onPresent,
   frameOrder,
+  onExport,
+  canExportSelection,
+  hasFrames,
+  exporting,
 }: {
   zoom: number;
   onZoom: (f: number) => void;
@@ -339,9 +347,24 @@ export function ZoomBar({
   onFit: () => void;
   onPresent?: () => void;
   frameOrder?: React.ReactNode;
+  onExport: (kind: ExportKind) => void;
+  canExportSelection: boolean;
+  hasFrames: boolean;
+  exporting: boolean;
 }) {
   return (
     <div className="edgeless-ui zoom-bar">
+      <MenuButton title={exporting ? 'Exporting…' : 'Export'} button={<Download size={16} />} align="end">
+        {(close) => (
+          <div className="menu">
+            <div className="menu-title">Export</div>
+            <MenuItem icon={ImageIcon} label="PNG: whole board" onClick={() => (close(), onExport('png-board'))} />
+            {canExportSelection && <MenuItem icon={ImageIcon} label="PNG: selection" onClick={() => (close(), onExport('png-selection'))} />}
+            <MenuItem icon={FileDown} label="PDF: whole board" onClick={() => (close(), onExport('pdf-board'))} />
+            {hasFrames && <MenuItem icon={FileDown} label="PDF: a page per frame" onClick={() => (close(), onExport('pdf-frames'))} />}
+          </div>
+        )}
+      </MenuButton>
       {frameOrder}
       {onPresent && (
         <button title="Present frames" onClick={onPresent}>

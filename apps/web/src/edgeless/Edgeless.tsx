@@ -40,7 +40,8 @@ import { addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, repar
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
 import type { DbAttachment } from '@weave/model/types';
-import { PromptDialog, toast } from '../components/ui';
+import { PromptDialog, safeFilename, toast } from '../components/ui';
+import { exportBoard, type ExportKind } from './exportBoard';
 import { filesToBlocks, normalizeUrl, titleFromUrl } from '../editor/ResourceBlocks';
 import { CanvasZoom } from '../editor/canvasZoom';
 import { ArrowRight } from 'lucide-react';
@@ -1065,6 +1066,28 @@ export function Edgeless({ docId }: { docId: string }) {
     if (presenting !== null) setPresenting(j);
   };
 
+  const layerRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const doExport = async (kind: ExportKind) => {
+    const layer = layerRef.current;
+    const c = containerRef.current;
+    if (!layer || !c || exporting) return;
+    setExporting(true);
+    // selection outlines sit outside the drawn layer; finish any typing first
+    const keepSel = selectionRef.current;
+    stopEditing();
+    try {
+      const bg = getComputedStyle(c).backgroundColor || '#ffffff';
+      const title = useStore.getState().docs[docId]?.title || 'Whiteboard';
+      const n = await exportBoard(kind, layer, elementsRef.current, keepSel, presentFrames, bg, safeFilename(title));
+      toast(n ? (kind === 'pdf-frames' ? `Exported ${n} page${n === 1 ? '' : 's'}` : 'Exported') : 'Nothing to export');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Couldn’t export the board');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const toggleFullscreen = () => {
     const c = containerRef.current;
     if (!c) return;
@@ -1427,7 +1450,7 @@ export function Edgeless({ docId }: { docId: string }) {
       }}
     >
       <CanvasZoom.Provider value={settledZoom}>
-      <div className="edgeless-layer" style={{ transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` }}>
+      <div className="edgeless-layer" ref={layerRef} style={{ transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` }}>
         {ordered.map((el) => {
           if (hidden.has(el.id)) return null;
           const common = { docId, editing: editing === el.id, onDoneEditing: stopEditing };
@@ -1606,6 +1629,10 @@ export function Edgeless({ docId }: { docId: string }) {
             onReset={() => zoomAt(1 / vp.zoom)}
             onFit={() => fitTo(contentBounds())}
             onPresent={frames.length ? () => setPresenting(0) : undefined}
+            onExport={doExport}
+            canExportSelection={selection.length > 0}
+            hasFrames={frames.length > 0}
+            exporting={exporting}
             frameOrder={
               frames.length > 1 ? (
                 <FrameOrderButton
