@@ -1,0 +1,366 @@
+export type BlockType =
+  | 'paragraph'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'bulleted'
+  | 'numbered'
+  | 'todo'
+  | 'quote'
+  | 'callout'
+  | 'code'
+  | 'divider'
+  | 'image'
+  | 'table'
+  | 'linked'
+  | 'database'
+  /** an uploaded file: a card, or an inline preview (PDF, image, video, audio, text) */
+  | 'file'
+  /** a link to a web resource, shown as a card */
+  | 'bookmark';
+
+export interface Block {
+  id: string;
+  type: BlockType;
+  /** Inline HTML for rich-text blocks, plain text for code. */
+  text: string;
+  indent?: number;
+  checked?: boolean;
+  language?: string;
+  src?: string;
+  /** image caption, quote attribution, bookmark title */
+  caption?: string;
+  /** file and image blocks: metadata of the stored file (bytes in IndexedDB, see store/files) */
+  file?: DbAttachment;
+  /** file blocks: compact card or inline preview */
+  view?: 'card' | 'preview';
+  /** file blocks: preview height in px (PDF, text) */
+  height?: number;
+  /** PDF previews: show the browser's PDF toolbar (page controls, zoom, print). Off = just the pages. */
+  pdfTools?: boolean;
+  /** bookmark blocks */
+  url?: string;
+  rows?: string[][];
+  docId?: string;
+  emoji?: string;
+  db?: Database;
+}
+
+export type DbColumnType =
+  | 'title'
+  | 'text'
+  | 'number'
+  | 'select'
+  | 'multi'
+  | 'checkbox'
+  | 'date'
+  | 'formula'
+  | 'relation'
+  | 'rollup'
+  /** people from the workspace (values are person ids) */
+  | 'person'
+  /** 1–10, shown as a colored badge */
+  | 'priority';
+
+/** Points at a database block: the doc it lives in and the block's id. */
+export interface DbRef {
+  docId: string;
+  blockId: string;
+}
+
+export type RollupFn =
+  | 'show_original'
+  | 'count'
+  | 'count_values'
+  | 'count_unique'
+  | 'count_empty'
+  | 'percent_not_empty'
+  | 'sum'
+  | 'average'
+  | 'median'
+  | 'min'
+  | 'max'
+  | 'range'
+  | 'checked'
+  | 'unchecked'
+  | 'percent_checked'
+  | 'earliest'
+  | 'latest'
+  | 'date_range';
+
+export interface RollupConfig {
+  /** id of a relation column in the same database */
+  relation: string;
+  /**
+   * What to read from each linked item: '__title', or — for relations to a database — a column
+   * id in that database; for relations to docs, a column *name* looked up on docs that are rows.
+   */
+  prop: string;
+  fn: RollupFn;
+}
+
+export interface DbOption {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface DbColumn {
+  id: string;
+  name: string;
+  type: DbColumnType;
+  /** choices for select / multi-select columns */
+  options?: DbOption[];
+  /** expression for formula columns, e.g. prop("Points") * 2 */
+  formula?: string;
+  /** relation columns: link rows of a database instead of docs (values are then row ids) */
+  relation?: {
+    db?: DbRef;
+    /** two-way: id of the reverse column created in the target database */
+    pair?: string;
+    /**
+     * Set on the reverse side of a two-way relation: the id of the source column in the target
+     * database. Its values are derived ("rows there that link to this row"), never stored.
+     */
+    reverseOf?: string;
+  };
+  rollup?: RollupConfig;
+}
+
+/**
+ * select → option id, multi → option ids, checkbox → boolean, number → number,
+ * date → yyyy-mm-dd, relation → doc ids (or row ids when it targets a database).
+ * Formula and rollup cells are computed, never stored.
+ */
+export type DbValue = string | number | boolean | string[] | null;
+
+/** A file attached to a record. The bytes live in IndexedDB under the same id (see store/files). */
+export interface DbAttachment {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  addedAt: number;
+}
+
+export interface DbComment {
+  id: string;
+  text: string;
+  /** display name at the time of writing */
+  author: string;
+  createdAt: number;
+  editedAt?: number;
+}
+
+export interface DbRow {
+  id: string;
+  cells: Record<string, DbValue>;
+  /** the row's own full doc, if it has been opened as one */
+  docId?: string;
+  attachments?: DbAttachment[];
+  comments?: DbComment[];
+}
+
+export type FilterOp =
+  | 'contains'
+  | 'not_contains'
+  | 'is'
+  | 'is_not'
+  | 'empty'
+  | 'not_empty'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'before'
+  | 'after'
+  | 'checked'
+  | 'unchecked';
+
+export interface DbFilter {
+  id: string;
+  col: string;
+  op: FilterOp;
+  value?: DbValue;
+}
+
+export type DbViewKind = 'table' | 'kanban';
+
+/** Settings that each view keeps separately. */
+export interface DbViewSettings {
+  hidden?: string[];
+  /** table column widths in px */
+  widths?: Record<string, number>;
+  filters?: DbFilter[];
+  filterMode?: 'and' | 'or';
+  sort?: { col: string; dir: 'asc' | 'desc' };
+  /** kanban: lanes added by hand for text / number / date / relation groupings, by column id (kept when empty) */
+  lanes?: Record<string, string[]>;
+  /** kanban: custom lane order by column id (lane keys; '__none' is the "no value" lane) */
+  laneOrder?: Record<string, string[]>;
+}
+
+export interface Database {
+  title: string;
+  columns: DbColumn[];
+  rows: DbRow[];
+  view: DbViewKind;
+  /** select, multi-select or checkbox column used to group kanban cards */
+  groupBy?: string;
+  views?: Partial<Record<DbViewKind, DbViewSettings>>;
+  /** @deprecated legacy table sort; read as the table view's sort when that is unset */
+  sort?: { col: string; dir: 'asc' | 'desc' };
+}
+
+export type ShapeKind = 'rect' | 'ellipse' | 'diamond' | 'triangle' | 'rounded';
+
+interface ElementBase {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface NoteElement extends ElementBase {
+  type: 'note';
+  blocks: Block[];
+  background: string;
+  /** Whether the note's content appears in page mode. */
+  inPage: boolean;
+}
+
+export interface ShapeElement extends ElementBase {
+  type: 'shape';
+  shape: ShapeKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  text: string;
+  textColor: string;
+  fontSize: number;
+}
+
+export interface TextElement extends ElementBase {
+  type: 'text';
+  text: string;
+  color: string;
+  fontSize: number;
+  bold?: boolean;
+}
+
+export interface BrushElement extends ElementBase {
+  type: 'brush';
+  /** Points relative to element origin. */
+  points: [number, number][];
+  color: string;
+  width: number;
+}
+
+export interface ConnectorEnd {
+  id?: string;
+  x: number;
+  y: number;
+}
+
+export interface ConnectorElement extends ElementBase {
+  type: 'connector';
+  source: ConnectorEnd;
+  target: ConnectorEnd;
+  stroke: string;
+  strokeWidth: number;
+  curved: boolean;
+  arrow: boolean;
+}
+
+export interface FrameElement extends ElementBase {
+  type: 'frame';
+  title: string;
+  background: string;
+}
+
+export interface ImageElement extends ElementBase {
+  type: 'image';
+  /** URL of an external / older inline image ('' when the image is a stored file) */
+  src: string;
+  /** the image's bytes in IndexedDB (see store/files), for images added from this device */
+  file?: DbAttachment;
+}
+
+export type SurfaceElement =
+  | NoteElement
+  | ShapeElement
+  | TextElement
+  | BrushElement
+  | ConnectorElement
+  | FrameElement
+  | ImageElement;
+
+export type DocMode = 'page' | 'edgeless';
+
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface Doc {
+  id: string;
+  workspaceId: string;
+  title: string;
+  mode: DocMode;
+  createdAt: number;
+  updatedAt: number;
+  trashed: boolean;
+  favorite: boolean;
+  tags: string[];
+  journal?: string; // yyyy-mm-dd
+  elements: SurfaceElement[];
+  /**
+   * Page order of the in-page notes (ids), set the first time the canvas z-order changes so that
+   * z-order and page order stay independent. Unset: page order is element order (see pageNotes).
+   */
+  pageOrder?: string[];
+  viewport?: Viewport;
+  fullWidth?: boolean;
+  /** files attached to the doc itself (bytes in IndexedDB, see store/files) */
+  attachments?: DbAttachment[];
+  comments?: DbComment[];
+}
+
+/** Someone things can be assigned to. People belong to a workspace and are shared by its databases. */
+export interface Person {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  color: string;
+  createdAt: number;
+  people?: Person[];
+}
+
+export interface Tag {
+  id: string;
+  workspaceId: string;
+  name: string;
+  color: string;
+}
+
+export interface Collection {
+  id: string;
+  workspaceId: string;
+  name: string;
+  docIds: string[];
+}
+
+export interface Settings {
+  theme: 'system' | 'light' | 'dark';
+  /** signs comments (no accounts in a local-first app) */
+  userName?: string;
+  fullWidth: boolean;
+  sidebarOpen: boolean;
+}
