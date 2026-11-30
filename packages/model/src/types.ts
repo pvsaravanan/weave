@@ -244,6 +244,33 @@ interface ElementBase {
   y: number;
   w: number;
   h: number;
+  /** degrees clockwise about the centre (shapes, text, images, drawings, stickers) */
+  rotate?: number;
+  /** can't be moved, resized, restyled or deleted until unlocked */
+  locked?: boolean;
+  /** the group element this belongs to */
+  groupId?: string;
+}
+
+/** Canvas text fonts (system fonts, so nothing is downloaded). */
+export const CANVAS_FONTS = ['sans', 'serif', 'mono', 'hand', 'rounded'] as const;
+export type CanvasFont = (typeof CANVAS_FONTS)[number];
+export type TextAlign = 'left' | 'center' | 'right';
+export type LineStyle = 'solid' | 'dash' | 'dot';
+/** How a connector end looks. */
+export const CONNECTOR_CAPS = ['none', 'arrow', 'triangle', 'circle', 'diamond'] as const;
+export type ConnectorCap = (typeof CONNECTOR_CAPS)[number];
+export type ConnectorMode = 'straight' | 'curve' | 'elbow';
+export const NOTE_SHADOWS = ['none', 'box', 'float', 'paper', 'sticker'] as const;
+export type NoteShadow = (typeof NOTE_SHADOWS)[number];
+
+/** Text settings shared by text elements and the text inside shapes. */
+interface TextStyle {
+  font?: CanvasFont;
+  italic?: boolean;
+  /** 300–800 (unset: 400, or 700 for the older `bold`) */
+  weight?: number;
+  align?: TextAlign;
 }
 
 export interface NoteElement extends ElementBase {
@@ -252,10 +279,18 @@ export interface NoteElement extends ElementBase {
   background: string;
   /** Whether the note's content appears in page mode. */
   inPage: boolean;
+  /** canvas look (unset: the default soft shadow, no border, 8px corners) */
+  shadow?: NoteShadow;
+  border?: 'none' | LineStyle;
+  radius?: number;
 }
 
-export interface ShapeElement extends ElementBase {
+export interface ShapeElement extends ElementBase, TextStyle {
   type: 'shape';
+  strokeStyle?: LineStyle;
+  shadow?: boolean;
+  /** drawn with a hand-sketched outline */
+  sketch?: boolean;
   shape: ShapeKind;
   fill: string;
   stroke: string;
@@ -265,7 +300,7 @@ export interface ShapeElement extends ElementBase {
   fontSize: number;
 }
 
-export interface TextElement extends ElementBase {
+export interface TextElement extends ElementBase, TextStyle {
   type: 'text';
   text: string;
   color: string;
@@ -279,6 +314,8 @@ export interface BrushElement extends ElementBase {
   points: [number, number][];
   color: string;
   width: number;
+  /** a see-through highlighter stroke */
+  highlighter?: boolean;
 }
 
 export interface ConnectorEnd {
@@ -293,8 +330,45 @@ export interface ConnectorElement extends ElementBase {
   target: ConnectorEnd;
   stroke: string;
   strokeWidth: number;
+  /** @deprecated read through `mode` (unset mode: curve when true, else straight) */
   curved: boolean;
+  /** @deprecated read through `endStyle` (unset: an arrow when true) */
   arrow: boolean;
+  mode?: ConnectorMode;
+  startStyle?: ConnectorCap;
+  endStyle?: ConnectorCap;
+  lineStyle?: LineStyle;
+  label?: string;
+}
+
+/** A named set of elements that select and move together (members point here with `groupId`). */
+export interface GroupElement extends ElementBase {
+  type: 'group';
+  title: string;
+}
+
+export interface MindNode {
+  id: string;
+  text: string;
+  children: MindNode[];
+  collapsed?: boolean;
+}
+
+export const MINDMAP_STYLES = [1, 2, 3, 4] as const;
+export type MindmapStyle = (typeof MINDMAP_STYLES)[number];
+
+/** A mind map: a tree laid out automatically from `x, y` (the root's top-left). */
+export interface MindmapElement extends ElementBase {
+  type: 'mindmap';
+  root: MindNode;
+  style: MindmapStyle;
+  layout: 'right' | 'left' | 'balance';
+}
+
+/** A built-in sticker (drawn by the app) or an emoji. */
+export interface StickerElement extends ElementBase {
+  type: 'sticker';
+  sticker: string;
 }
 
 export interface FrameElement extends ElementBase {
@@ -318,7 +392,10 @@ export type SurfaceElement =
   | BrushElement
   | ConnectorElement
   | FrameElement
-  | ImageElement;
+  | ImageElement
+  | GroupElement
+  | MindmapElement
+  | StickerElement;
 
 export type DocMode = 'page' | 'edgeless';
 
@@ -378,6 +455,8 @@ export interface Doc {
   edgelessTheme?: 'light' | 'dark';
   /** values of the workspace's own properties, by property id */
   props?: Record<string, DocPropValue>;
+  /** presentation order of the frames (ids); frames not listed follow in canvas order */
+  frameOrder?: string[];
   /** files attached to the doc itself (bytes in IndexedDB, see store/files) */
   attachments?: DbAttachment[];
   comments?: DbComment[];
@@ -433,4 +512,9 @@ export interface Settings {
   docInfoCollapsed?: boolean;
   /** two docs side by side: the left doc's share of the width (unset: half) */
   splitRatio?: number;
+  /** presenting frames: on a black background, with the slide bar hidden until hovered */
+  presentBlack?: boolean;
+  presentHideBar?: boolean;
+  /** colours picked with the custom colour picker, most recent first */
+  customColors?: string[];
 }

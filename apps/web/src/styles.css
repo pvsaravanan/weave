@@ -6004,3 +6004,28 @@ html.is-grabbing * {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* ---------- whiteboard: snapping and arranging ---------- */
+.snap-guide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  background: #f0457a;
+}
+.snap-guide.x {
+  width: 1px;
+  margin-left: -0.5px;
+}
+.snap-guide.y {
+  height: 1px;
+  margin-top: -0.5px;
+}
+.align-menu {
+  min-width: 220px;
+}
+.align-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding: 2px 4px 6px;
+}

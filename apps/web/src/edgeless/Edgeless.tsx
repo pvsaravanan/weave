@@ -24,8 +24,9 @@ import {
   ShapeView,
   TextView,
   connectorPoints,
-  elementBounds,
 } from './elements';
+import { applyOffsets, boundsFor, movingSet } from './arrange';
+import { alignRects, arrangeGrid, distributeRects, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
 import { MainToolbar, ElementToolbar, ZoomBar, type Tool } from './Toolbars';
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
@@ -41,9 +42,9 @@ const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; vx: number; vy: number }
-  | { kind: 'move'; start: [number, number]; snap: Map<string, SurfaceElement>; moved: boolean }
+  | { kind: 'move'; start: [number, number]; snap: Map<string, SurfaceElement>; moved: boolean; box: Rect | null; others: Rect[] }
   | { kind: 'marquee'; start: [number, number]; base: string[] }
-  | { kind: 'resize'; handle: Handle; start: [number, number]; bounds: Rect; snap: Map<string, SurfaceElement>; keepRatio: boolean }
+  | { kind: 'resize'; handle: Handle; start: [number, number]; bounds: Rect; snap: Map<string, SurfaceElement>; keepRatio: boolean; others: Rect[] }
   | { kind: 'create'; id: string; start: [number, number]; elType: 'shape' | 'frame' }
   | { kind: 'brush'; id: string; pts: [number, number][] }
   | { kind: 'connector'; id: string; sourceId?: string }
@@ -118,6 +119,8 @@ export function Edgeless({ docId }: { docId: string }) {
   const [selection, setSelection] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  // alignment guides while moving or resizing (hold ⌘ / Ctrl to move freely)
+  const [guides, setGuides] = useState<Guide[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [renameFrame, setRenameFrame] = useState<FrameElement | null>(null);
   const [presenting, setPresenting] = useState<number | null>(null);
@@ -158,7 +161,7 @@ export function Edgeless({ docId }: { docId: string }) {
   }, []);
 
   const contentBounds = useCallback(
-    () => boundsOf(elementsRef.current.map((e) => elementBounds(e, new Map(elementsRef.current.map((x) => [x.id, x]))))),
+    () => boundsOf(elementsRef.current.map((e) => boundsFor(e, new Map(elementsRef.current.map((x) => [x.id, x]))))),
     [],
   );
 
@@ -247,6 +250,20 @@ export function Edgeless({ docId }: { docId: string }) {
   const byIdRef = useRef(byId);
   byIdRef.current = byId;
 
+  /** Boxes to snap to: other elements on or near the screen (not connectors or groups). */
+  const snapTargets = (exclude: Set<string>): Rect[] => {
+    const c = containerRef.current;
+    const v = vpRef.current;
+    if (!c) return [];
+    const pad = 300 / v.zoom;
+    const view = { x: -v.x / v.zoom - pad, y: -v.y / v.zoom - pad, w: c.clientWidth / v.zoom + pad * 2, h: c.clientHeight / v.zoom + pad * 2 };
+    return elementsRef.current
+      .filter((e) => !exclude.has(e.id) && e.type !== 'connector' && e.type !== 'group')
+      .map((e) => boundsFor(e, byIdRef.current))
+      .filter((b) => intersects(view, b))
+      .slice(0, 400);
+  };
+
   /* ---------- pointer interactions ---------- */
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -270,7 +287,7 @@ export function Edgeless({ docId }: { docId: string }) {
       const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as Handle | undefined;
       if (handle) {
         const sel = selectionRef.current.map((id) => byId.get(id)!).filter(Boolean);
-        const bounds = boundsOf(sel.map((s) => elementBounds(s, byId)));
+        const bounds = boundsOf(sel.map((s) => boundsFor(s, byId)));
         if (bounds) {
           beginGesture(docId);
           drag.current = {
@@ -280,6 +297,7 @@ export function Edgeless({ docId }: { docId: string }) {
             bounds,
             snap: new Map(sel.map((s) => [s.id, s])),
             keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text'),
+            others: snapTargets(new Set(sel.map((s) => s.id))),
           };
         }
       } else {
@@ -300,19 +318,16 @@ export function Edgeless({ docId }: { docId: string }) {
           if (e.shiftKey) sel = sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id];
           else if (!sel.includes(id)) sel = [id];
           setSelection(sel);
-          // moving a frame carries everything inside it
-          const moving = new Set(sel);
-          for (const sid of sel) {
-            const s = byId.get(sid);
-            if (s?.type === 'frame')
-              for (const o of elements) if (o.id !== s.id && contains(s, elementBounds(o, byId))) moving.add(o.id);
-          }
+          // a frame carries everything inside it, a group its members
+          const moving = movingSet(sel, elements, byId);
           beginGesture(docId);
           drag.current = {
             kind: 'move',
             start: p,
             snap: new Map([...moving].map((mid) => [mid, byId.get(mid)!]).filter(([, el]) => el) as [string, SurfaceElement][]),
             moved: false,
+            box: boundsOf(sel.map((sid) => byId.get(sid)).filter((x): x is SurfaceElement => !!x).map((x) => boundsFor(x, byId))),
+            others: snapTargets(moving),
           };
         } else {
           if (!e.shiftKey) setSelection([]);
@@ -422,10 +437,16 @@ export function Edgeless({ docId }: { docId: string }) {
         setVp((v) => ({ ...v, x: d.vx + e.clientX - d.sx, y: d.vy + e.clientY - d.sy }));
         break;
       case 'move': {
-        const dx = p[0] - d.start[0];
-        const dy = p[1] - d.start[1];
+        let dx = p[0] - d.start[0];
+        let dy = p[1] - d.start[1];
         if (!d.moved && Math.hypot(dx, dy) * vpRef.current.zoom < 3) return;
         d.moved = true;
+        if (d.box && !(e.metaKey || e.ctrlKey)) {
+          const s = snapMove({ ...d.box, x: d.box.x + dx, y: d.box.y + dy }, d.others, 6 / vpRef.current.zoom);
+          dx += s.dx;
+          dy += s.dy;
+          setGuides(s.guides);
+        } else setGuides([]);
         update(docId, (doc) => {
           for (const el of doc.elements) {
             const s = d.snap.get(el.id);
@@ -445,7 +466,7 @@ export function Edgeless({ docId }: { docId: string }) {
         setMarquee(r);
         const hits = elementsRef.current
           .filter((el) => {
-            const b = elementBounds(el, byIdRef.current);
+            const b = boundsFor(el, byIdRef.current);
             return el.type === 'frame' ? contains(r, b) : intersects(r, b);
           })
           .map((el) => el.id);
@@ -468,6 +489,11 @@ export function Edgeless({ docId }: { docId: string }) {
           if (handle.includes('w')) x = b.x + b.w - w;
           if (handle.includes('n')) y = b.y + b.h - h;
         }
+        if (!d.keepRatio && !(e.metaKey || e.ctrlKey)) {
+          const s = snapResize({ x, y, w, h }, handle, d.others, 6 / vpRef.current.zoom);
+          ({ x, y, w, h } = s.rect);
+          setGuides(s.guides);
+        } else setGuides([]);
         w = Math.max(16, w);
         h = Math.max(16, h);
         const sx = w / Math.max(1, b.w);
@@ -534,6 +560,7 @@ export function Edgeless({ docId }: { docId: string }) {
     rerender();
     const cur = useStore.getState().docs[docId]?.elements.find((x) => 'id' in d && x.id === (d as { id?: string }).id);
     if (d.kind === 'marquee') setMarquee(null);
+    setGuides([]);
     if (d.kind === 'create' && cur) {
       if (cur.w < 8 || cur.h < 8) {
         const [w, h] = d.elType === 'frame' ? [800, 480] : [160, 100];
@@ -760,6 +787,19 @@ export function Edgeless({ docId }: { docId: string }) {
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
   };
 
+  /* ---------- align, distribute, tidy up ---------- */
+
+  const arrange = (how: Alignment | 'distribute-x' | 'distribute-y' | 'tidy') => {
+    const units = selectionRef.current.map((id) => byId.get(id)).filter((x): x is SurfaceElement => !!x && x.type !== 'connector' && !x.locked);
+    if (units.length < 2) return;
+    const rects = units.map((u) => boundsFor(u, byId));
+    const pos =
+      how === 'distribute-x' ? distributeRects(rects, 'x') : how === 'distribute-y' ? distributeRects(rects, 'y') : how === 'tidy' ? arrangeGrid(rects) : alignRects(rects, how);
+    const offsets = new Map(units.map((u, i) => [u.id, [pos[i][0] - rects[i].x, pos[i][1] - rects[i].y] as [number, number]]));
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => applyOffsets(d, offsets));
+  };
+
   /* ---------- presentation ---------- */
 
   const frames = elements.filter((e): e is FrameElement => e.type === 'frame');
@@ -787,7 +827,7 @@ export function Edgeless({ docId }: { docId: string }) {
   /* ---------- render ---------- */
 
   const selected = selection.map((id) => byId.get(id)).filter(Boolean) as SurfaceElement[];
-  const selBounds = boundsOf(selected.map((s) => elementBounds(s, byId)));
+  const selBounds = boundsOf(selected.map((s) => boundsFor(s, byId)));
   const screen = (r: Rect) => ({ left: r.x * vp.zoom + vp.x, top: r.y * vp.zoom + vp.y, width: r.w * vp.zoom, height: r.h * vp.zoom });
   // the page-number badges follow page order, which z-order changes don't affect (and which can
   // change on its own, without any element changing)
@@ -857,8 +897,19 @@ export function Edgeless({ docId }: { docId: string }) {
       )}
       {selected.length > 1 &&
         presenting === null &&
-        selected.map((s) => <div key={s.id} className="selection-outline" style={screen(elementBounds(s, byId))} />)}
+        selected.map((s) => <div key={s.id} className="selection-outline" style={screen(boundsFor(s, byId))} />)}
       {marquee && <div className="marquee" style={screen(marquee)} />}
+      {guides.map((g, i) => (
+        <div
+          key={i}
+          className={`snap-guide ${g.axis}`}
+          style={
+            g.axis === 'x'
+              ? { left: g.pos * vp.zoom + vp.x, top: g.from * vp.zoom + vp.y, height: (g.to - g.from) * vp.zoom }
+              : { top: g.pos * vp.zoom + vp.y, left: g.from * vp.zoom + vp.x, width: (g.to - g.from) * vp.zoom }
+          }
+        />
+      ))}
 
       {presenting === null && (
         <>
@@ -877,6 +928,7 @@ export function Edgeless({ docId }: { docId: string }) {
                 setSelection(copies.map((c) => c.id));
               }}
               onRename={(f) => setRenameFrame(f)}
+              onArrange={arrange}
             />
           )}
           <MainToolbar

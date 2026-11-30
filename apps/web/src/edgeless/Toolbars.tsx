@@ -1,4 +1,15 @@
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
+  ArrowDownToLine,
+  ArrowUpToLine,
+  LayoutGrid,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
@@ -32,7 +43,17 @@ import type { ConnectorElement, FrameElement, ShapeElement, ShapeKind, SurfaceEl
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
-import { MenuButton } from '../components/ui';
+import { MenuButton, MenuItem } from '../components/ui';
+import type { Alignment } from '@weave/core/canvas';
+
+const ALIGN: { how: Alignment; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
+  { how: 'left', label: 'Align left', icon: AlignStartVertical },
+  { how: 'center', label: 'Align centre', icon: AlignCenterVertical },
+  { how: 'right', label: 'Align right', icon: AlignEndVertical },
+  { how: 'top', label: 'Align top', icon: AlignStartHorizontal },
+  { how: 'middle', label: 'Align middle', icon: AlignCenterHorizontal },
+  { how: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal },
+];
 
 export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'brush' | 'eraser' | 'connector' | 'frame';
 
@@ -219,6 +240,7 @@ export function ElementToolbar({
   onDelete,
   onDuplicate,
   onRename,
+  onArrange,
 }: {
   docId: string;
   selected: SurfaceElement[];
@@ -226,7 +248,9 @@ export function ElementToolbar({
   onDelete: () => void;
   onDuplicate: () => void;
   onRename: (f: FrameElement) => void;
+  onArrange: (how: Alignment | 'distribute-x' | 'distribute-y' | 'tidy') => void;
 }) {
+  const movable = selected.filter((s) => s.type !== 'connector' && !s.locked);
   const ops = elementOps(docId);
   const ids = selected.map((s) => s.id);
   const types = new Set(selected.map((s) => s.type));
@@ -350,12 +374,39 @@ export function ElementToolbar({
         </>
       )}
       {only && only !== 'connector' && <span className="sep" />}
-      <button className="tb-btn" title="Bring to front (⌘])" onClick={() => ops.reorder(ids, 'front')}>
-        <BringToFront size={16} />
-      </button>
-      <button className="tb-btn" title="Send to back (⌘[)" onClick={() => ops.reorder(ids, 'back')}>
-        <SendToBack size={16} />
-      </button>
+      {movable.length > 1 && (
+        <MenuButton title="Align and arrange" className="tb-btn" button={<AlignStartVertical size={16} />}>
+          {(close) => (
+            <div className="menu align-menu">
+              <div className="menu-title">Align</div>
+              <div className="align-grid">
+                {ALIGN.map((a) => (
+                  <button key={a.how} className="icon-btn" title={a.label} aria-label={a.label} onClick={() => (onArrange(a.how), close())}>
+                    <a.icon size={17} />
+                  </button>
+                ))}
+              </div>
+              <MenuItem
+                icon={AlignHorizontalSpaceAround}
+                label="Distribute horizontally"
+                onClick={() => (onArrange('distribute-x'), close())}
+              />
+              <MenuItem icon={AlignVerticalSpaceAround} label="Distribute vertically" onClick={() => (onArrange('distribute-y'), close())} />
+              <MenuItem icon={LayoutGrid} label="Tidy up" onClick={() => (onArrange('tidy'), close())} />
+            </div>
+          )}
+        </MenuButton>
+      )}
+      <MenuButton title="Arrange" className="tb-btn" button={<BringToFront size={16} />}>
+        {(close) => (
+          <div className="menu">
+            <MenuItem icon={BringToFront} label="Bring to front" hint="⌘]" onClick={() => (ops.reorder(ids, 'front'), close())} />
+            <MenuItem icon={ArrowUpToLine} label="Bring forward" hint="]" onClick={() => (ops.reorder(ids, 'forward'), close())} />
+            <MenuItem icon={ArrowDownToLine} label="Send backward" hint="[" onClick={() => (ops.reorder(ids, 'backward'), close())} />
+            <MenuItem icon={SendToBack} label="Send to back" hint="⌘[" onClick={() => (ops.reorder(ids, 'back'), close())} />
+          </div>
+        )}
+      </MenuButton>
       <button className="tb-btn" title="Duplicate (⌘D)" onClick={onDuplicate}>
         <Copy size={16} />
       </button>
