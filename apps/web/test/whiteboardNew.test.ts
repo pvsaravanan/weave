@@ -121,7 +121,7 @@ describe('highlighter, stickers, templates', () => {
       'Presentation',
       'Project Management',
     ]);
-    expect(document.querySelectorAll('.sticker-card').length).toBe(15); // the arrows
+    expect(document.querySelectorAll('.sticker-card').length).toBe(30); // the arrows
     await tab('Project Management');
     await act(async () => document.querySelector<HTMLButtonElement>('.template-card[aria-label="Kanban board"]')!.click());
     const frames = els().filter((e) => e.type === 'frame');

@@ -506,6 +506,365 @@ export const TEMPLATES: Template[] = [
         ),
       ]),
   },
+  /* ---------- more brainstorming ---------- */
+  {
+    id: 'affinity',
+    name: 'Affinity map',
+    category: 'Brainstorming',
+    keywords: 'cluster group themes sticky notes research',
+    build: () =>
+      ['Theme 1', 'Theme 2', 'Theme 3'].flatMap((th, i) => [
+        frame(i * 380, 0, 350, 460, th, ['var(--f-yellow)', 'var(--f-pink)', 'var(--f-blue)'][i]),
+        ...[0, 1, 2, 3].map((k) =>
+          sticky(i * 380 + 20 + (k % 2) * 160, 50 + Math.floor(k / 2) * 150, 'Insight', ['var(--note-yellow)', 'var(--note-pink)', 'var(--note-blue)'][i]),
+        ),
+      ]),
+  },
+  {
+    id: 'starburst',
+    name: 'Starbursting',
+    category: 'Brainstorming',
+    keywords: 'questions who what when where why how star',
+    build: () => {
+      const centre = shape(260, 200, 200, 120, 'The idea', 'diamond', 'yellow', { fill: 'var(--c-yellow)', stroke: 'var(--c-yellow)', weight: 700 });
+      const qs = ['Who?', 'What?', 'When?', 'Where?', 'Why?', 'How?'].map((q, i) => {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const tone = ['red', 'orange', 'green', 'blue', 'purple', 'pink'][i];
+        return shape(360 + Math.cos(a) * 300 - 70, 260 + Math.sin(a) * 220 - 35, 140, 70, q, 'rounded', tone, {
+          fill: `var(--c-${tone})`,
+          stroke: `var(--c-${tone})`,
+          textColor: '#fff',
+          weight: 700,
+        });
+      });
+      return [centre, ...qs, ...qs.map((q) => ({ ...arrow(centre, q), mode: 'straight' as const, endStyle: 'none' as const }))];
+    },
+  },
+  {
+    id: 'pros-cons',
+    name: 'Pros and cons',
+    category: 'Brainstorming',
+    keywords: 'compare decide advantages disadvantages',
+    build: () => [
+      label(0, -60, 'Should we…?', 34, 'var(--c-ink)'),
+      frame(0, 0, 400, 460, 'Pros', 'var(--f-green)'),
+      frame(430, 0, 400, 460, 'Cons', 'var(--f-red)'),
+      sticky(30, 50, 'A plus', 'var(--note-green)'),
+      sticky(460, 50, 'A minus', 'var(--note-pink)'),
+    ],
+  },
+  {
+    id: 'hmw',
+    name: 'How might we',
+    category: 'Brainstorming',
+    keywords: 'hmw question reframe design thinking',
+    build: () => [
+      shape(0, 0, 900, 120, 'How might we…?', 'rounded', 'purple', {
+        fill: 'var(--c-purple)',
+        stroke: 'var(--c-purple)',
+        textColor: '#fff',
+        fontSize: 34,
+        weight: 700,
+      }),
+      ...Array.from({ length: 8 }, (_, i) =>
+        sticky(
+          (i % 4) * 230,
+          160 + Math.floor(i / 4) * 160,
+          'Idea',
+          ['var(--note-yellow)', 'var(--note-blue)', 'var(--note-pink)', 'var(--note-green)'][i % 4],
+        ),
+      ),
+    ],
+  },
+  {
+    id: 'crazy-8s',
+    name: 'Crazy 8s',
+    category: 'Brainstorming',
+    keywords: 'sketch eight ideas fast design sprint',
+    build: () => Array.from({ length: 8 }, (_, i) => frame((i % 4) * 260, Math.floor(i / 4) * 300, 240, 280, `${i + 1}`)),
+  },
+  {
+    id: 'empathy',
+    name: 'Empathy map',
+    category: 'Brainstorming',
+    keywords: 'says thinks does feels user research persona',
+    build: () => [
+      ...['Says', 'Thinks', 'Does', 'Feels'].map((q, i) =>
+        frame((i % 2) * 420, Math.floor(i / 2) * 320, 400, 300, q, [`var(--f-blue)`, `var(--f-purple)`, `var(--f-green)`, `var(--f-orange)`][i]),
+      ),
+      shape(320, 240, 180, 140, 'User', 'ellipse', 'gray', { fill: 'var(--c-gray)', stroke: 'var(--c-gray)', textColor: '#fff', weight: 700 }),
+    ],
+  },
+  /* ---------- more marketing ---------- */
+  {
+    id: 'persona',
+    name: 'Persona',
+    category: 'Marketing',
+    keywords: 'customer profile audience user',
+    build: () => [
+      shape(0, 0, 200, 200, 'Photo', 'ellipse', 'gray', { fill: 'var(--f-gray)', stroke: 'var(--c-gray)' }),
+      label(240, 40, 'Name, role', 34, 'var(--c-ink)'),
+      label(240, 100, 'Age · place · a line about them', 20, 'var(--c-gray)'),
+      ...['Goals', 'Frustrations', 'Habits', 'Channels'].map((h, i) =>
+        frame((i % 2) * 460, 260 + Math.floor(i / 2) * 260, 440, 240, h, [`var(--f-green)`, `var(--f-red)`, `var(--f-blue)`, `var(--f-yellow)`][i]),
+      ),
+    ],
+  },
+  {
+    id: 'funnel',
+    name: 'Marketing funnel',
+    category: 'Marketing',
+    keywords: 'awareness interest decision action aida conversion',
+    build: () =>
+      ['Awareness', 'Interest', 'Consideration', 'Decision', 'Loyalty'].map((s, i) => {
+        const tone = ['blue', 'teal', 'green', 'orange', 'red'][i];
+        const w = 800 - i * 130;
+        return shape((800 - w) / 2, i * 100, w, 86, s, 'rounded', tone, {
+          fill: `var(--c-${tone})`,
+          stroke: `var(--c-${tone})`,
+          textColor: '#fff',
+          fontSize: 20,
+          weight: 700,
+        });
+      }),
+  },
+  {
+    id: 'content-calendar',
+    name: 'Content calendar',
+    category: 'Marketing',
+    keywords: 'posts social channels weeks schedule',
+    build: () => {
+      const cols = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+      const rows = ['Blog', 'Social', 'Email', 'Video'];
+      return [
+        ...cols.map((c, k) =>
+          shape(160 + k * 220, 0, 216, 50, c, 'rect', 'purple', { fill: 'var(--c-purple)', stroke: 'var(--c-purple)', textColor: '#fff', weight: 600 }),
+        ),
+        ...rows.flatMap((r, i) => [
+          shape(0, 54 + i * 130, 156, 126, r, 'rect', 'purple', { fill: 'var(--f-purple)', stroke: 'var(--c-purple)', weight: 600 }),
+          ...cols.map((_, k) => box(160 + k * 220, 54 + i * 130, 216, 126, 'var(--f-gray)', { shape: 'rect' })),
+        ]),
+      ];
+    },
+  },
+  {
+    id: 'competitors',
+    name: 'Competitor map',
+    category: 'Marketing',
+    keywords: 'positioning matrix axes market landscape',
+    build: () => [
+      box(0, 296, 640, 8, 'var(--c-ink)', { shape: 'rect' }),
+      box(316, 0, 8, 600, 'var(--c-ink)', { shape: 'rect' }),
+      label(500, 314, 'Price →', 18, 'var(--c-gray)'),
+      label(330, 0, 'Quality ↑', 18, 'var(--c-gray)'),
+      ...[
+        [120, 120, 'blue'],
+        [420, 80, 'red'],
+        [460, 400, 'green'],
+        [160, 440, 'orange'],
+      ].map(([x, y, tone]) =>
+        shape(x as number, y as number, 90, 90, 'Rival', 'ellipse', tone as string, {
+          fill: `var(--c-${tone})`,
+          stroke: `var(--c-${tone})`,
+          textColor: '#fff',
+        }),
+      ),
+      shape(260, 160, 110, 110, 'Us', 'ellipse', 'purple', { fill: 'var(--c-purple)', stroke: 'var(--c-purple)', textColor: '#fff', weight: 800 }),
+    ],
+  },
+  {
+    id: 'lean-canvas',
+    name: 'Lean canvas',
+    category: 'Marketing',
+    keywords: 'business model problem solution channels revenue',
+    build: () => {
+      const W = 200;
+      const cell = (x: number, y: number, w: number, h: number, t: string, tone: string) => frame(x, y, w, h, t, `var(--f-${tone})`);
+      return [
+        cell(0, 0, W, 400, 'Problem', 'red'),
+        cell(W + 10, 0, W, 195, 'Solution', 'green'),
+        cell(W + 10, 205, W, 195, 'Key metrics', 'green'),
+        cell(2 * W + 20, 0, W, 400, 'Value proposition', 'purple'),
+        cell(3 * W + 30, 0, W, 195, 'Unfair advantage', 'blue'),
+        cell(3 * W + 30, 205, W, 195, 'Channels', 'blue'),
+        cell(4 * W + 40, 0, W, 400, 'Customers', 'orange'),
+        cell(0, 420, 2.5 * W + 15, 180, 'Costs', 'gray'),
+        cell(2.5 * W + 25, 420, 2.5 * W + 15, 180, 'Revenue', 'yellow'),
+      ];
+    },
+  },
+  /* ---------- more presentation ---------- */
+  {
+    id: 'deck-workshop',
+    name: 'Workshop deck',
+    category: 'Presentation',
+    keywords: 'slides workshop agenda exercises present',
+    build: () =>
+      deck('Workshop', 'var(--c-pink)', 'light', [
+        (x, y) => [label(x + 60, y + 200, 'Workshop', 56, '#fff'), label(x + 60, y + 290, 'Date · team', 24, '#fff')],
+        (x, y) => [0, 1, 2].map((k) => sticky(x + 80 + k * 280, y + 160, `Exercise ${k + 1}`, 'var(--note-white)')),
+        (x, y) => [box(x + 60, y + 60, 840, 70, 'light'), ...[0, 1, 2, 3].map((k) => box(x + 60 + k * 215, y + 180, 195, 300, 'light'))],
+        (x, y) => [label(x + 330, y + 220, 'Thank you', 48, '#fff')],
+      ]),
+  },
+  {
+    id: 'deck-review',
+    name: 'Quarterly review deck',
+    category: 'Presentation',
+    keywords: 'slides quarter results kpi metrics review',
+    build: () =>
+      deck('Review', 'var(--c-blue)', 'light', [
+        (x, y) => [label(x + 60, y + 60, 'Q review', 44, '#fff'), ...[0, 1, 2].map((k) => box(x + 60 + k * 290, y + 200, 260, 140, 'light'))],
+        (x, y) => [0, 1, 2, 3, 4, 5].map((k) => box(x + 100 + k * 130, y + 460 - (40 + k * 50), 80, 40 + k * 50, 'light')),
+        (x, y) => [box(x + 60, y + 80, 400, 380, 'light'), ...[0, 1, 2, 3, 4].map((k) => box(x + 520, y + 100 + k * 70, 380, 26, 'light'))],
+        (x, y) => [...[0, 1, 2].map((k) => shape(x + 100 + k * 280, y + 170, 200, 200, '', 'ellipse', 'gray', { fill: 'light', stroke: 'light' }))],
+      ]),
+  },
+  {
+    id: 'deck-story',
+    name: 'Story deck',
+    category: 'Presentation',
+    keywords: 'slides story narrative beginning middle end present',
+    build: () =>
+      deck('Story', 'var(--c-teal)', 'light', [
+        (x, y) => [label(x + 60, y + 200, 'Once upon a time…', 48, '#fff')],
+        (x, y) => [box(x + 60, y + 60, 540, 420, 'light'), ...[0, 1, 2].map((k) => box(x + 640, y + 80 + k * 70, 260, 26, 'light'))],
+        (x, y) => [
+          box(x + 60, y + 260, 840, 8, 'light'),
+          ...[0, 1, 2, 3, 4].map((k) => shape(x + 80 + k * 190, y + 240, 48, 48, '', 'ellipse', 'gray', { fill: 'light', stroke: 'light' })),
+        ],
+        (x, y) => [label(x + 300, y + 220, 'The end?', 48, '#fff')],
+      ]),
+  },
+  {
+    id: 'deck-dark',
+    name: 'Dark deck',
+    category: 'Presentation',
+    keywords: 'slides dark minimal keynote present',
+    build: () =>
+      deck('Slide', 'var(--c-ink)', 'light', [
+        (x, y) => [label(x + 60, y + 220, 'Big idea', 64, '#ffffff')],
+        (x, y) => [box(x + 60, y + 80, 6, 380, 'light'), ...[0, 1, 2, 3].map((k) => box(x + 100, y + 100 + k * 90, 600, 30, 'light'))],
+        (x, y) => [0, 1, 2, 3].map((k) => box(x + 60 + k * 215, y + 140, 195, 260, 'light')),
+        (x, y) => [label(x + 60, y + 220, '“A quote that sticks.”', 44, '#ffffff')],
+      ]),
+  },
+  /* ---------- more project management ---------- */
+  {
+    id: 'raci',
+    name: 'RACI matrix',
+    category: 'Project Management',
+    keywords: 'responsible accountable consulted informed roles',
+    build: () => {
+      const roles = ['Lead', 'Design', 'Eng', 'Ops'];
+      const tasks = ['Plan', 'Design', 'Build', 'Launch'];
+      const letters = ['A', 'R', 'C', 'I'];
+      const tones: Record<string, string> = { R: 'blue', A: 'purple', C: 'green', I: 'gray' };
+      return [
+        ...roles.map((r, k) =>
+          shape(170 + k * 150, 0, 146, 50, r, 'rect', 'blue', { fill: 'var(--c-blue)', stroke: 'var(--c-blue)', textColor: '#fff', weight: 600 }),
+        ),
+        ...tasks.flatMap((tk, i) => [
+          shape(0, 54 + i * 84, 166, 80, tk, 'rect', 'blue', { fill: 'var(--f-blue)', stroke: 'var(--c-blue)', weight: 600 }),
+          ...roles.map((_, k) => {
+            const l = letters[(i + k) % 4];
+            return shape(170 + k * 150, 54 + i * 84, 146, 80, l, 'rect', tones[l], {
+              fill: `var(--f-${tones[l]})`,
+              stroke: `var(--c-${tones[l]})`,
+              fontSize: 28,
+              weight: 800,
+              textColor: `var(--c-${tones[l]})`,
+            });
+          }),
+        ]),
+      ];
+    },
+  },
+  {
+    id: 'sprint',
+    name: 'Sprint board',
+    category: 'Project Management',
+    keywords: 'scrum backlog sprint review agile',
+    build: () =>
+      ['Backlog', 'This sprint', 'In review', 'Done'].flatMap((c, i) => [
+        frame(i * 270, 0, 250, 560, c, ['var(--f-gray)', 'var(--f-blue)', 'var(--f-yellow)', 'var(--f-green)'][i]),
+        sticky(
+          i * 270 + 25,
+          50,
+          ['Story', 'Task', 'PR', 'Shipped'][i],
+          ['var(--note-white)', 'var(--note-blue)', 'var(--note-yellow)', 'var(--note-green)'][i],
+        ),
+      ]),
+  },
+  {
+    id: 'eisenhower',
+    name: 'Eisenhower matrix',
+    category: 'Project Management',
+    keywords: 'urgent important priority do decide delegate delete',
+    build: () =>
+      [
+        ['Do first', 'Urgent · important', 'red'],
+        ['Schedule', 'Important · not urgent', 'blue'],
+        ['Delegate', 'Urgent · not important', 'orange'],
+        ['Drop', 'Neither', 'gray'],
+      ].flatMap(([t, sub, tone], i) => [
+        frame((i % 2) * 440, Math.floor(i / 2) * 340, 420, 320, t, `var(--f-${tone})`),
+        label((i % 2) * 440 + 20, Math.floor(i / 2) * 340 + 30, sub, 18, `var(--c-${tone})`),
+      ]),
+  },
+  {
+    id: 'risk-register',
+    name: 'Risk register',
+    category: 'Project Management',
+    keywords: 'risks likelihood impact owner mitigation table',
+    build: () => {
+      const cols = ['Risk', 'Likelihood', 'Impact', 'Owner', 'Plan'];
+      return [
+        ...cols.map((c, k) => shape(k * 190, 0, 186, 50, c, 'rect', 'red', { fill: 'var(--c-red)', stroke: 'var(--c-red)', textColor: '#fff', weight: 600 })),
+        ...[0, 1, 2, 3].flatMap((i) => cols.map((_, k) => box(k * 190, 54 + i * 74, 186, 70, i % 2 ? 'var(--f-gray)' : 'var(--f-red)', { shape: 'rect' }))),
+      ];
+    },
+  },
+  {
+    id: 'milestones',
+    name: 'Project timeline',
+    category: 'Project Management',
+    keywords: 'milestones timeline phases dates',
+    build: () => {
+      const line = box(0, 196, 1000, 8, 'var(--c-gray)', { shape: 'rect' });
+      const points = ['Kick-off', 'Design', 'Build', 'Test', 'Launch'].flatMap((m, i) => {
+        const tone = ['purple', 'blue', 'teal', 'orange', 'green'][i];
+        const x = 60 + i * 220;
+        return [
+          shape(x - 20, 180, 40, 40, '', 'ellipse', tone, { fill: `var(--c-${tone})`, stroke: `var(--c-${tone})` }),
+          shape(x - 80, i % 2 ? 250 : 60, 160, 80, m, 'rounded', tone, { fill: `var(--f-${tone})`, stroke: `var(--c-${tone})`, weight: 600 }),
+        ];
+      });
+      return [line, ...points];
+    },
+  },
+  {
+    id: 'org-chart',
+    name: 'Org chart',
+    category: 'Project Management',
+    keywords: 'team structure roles hierarchy people',
+    build: () => {
+      const lead = shape(330, 0, 200, 80, 'Lead', 'rounded', 'purple', { fill: 'var(--c-purple)', stroke: 'var(--c-purple)', textColor: '#fff', weight: 700 });
+      const mid = ['Design', 'Engineering', 'Marketing'].map((t, i) =>
+        shape(i * 300 + 30, 160, 200, 70, t, 'rounded', 'blue', { fill: 'var(--c-blue)', stroke: 'var(--c-blue)', textColor: '#fff', weight: 600 }),
+      );
+      const leaves = mid.flatMap((_, i) =>
+        [0, 1].map((k) => shape(i * 300 + k * 120, 300, 110, 60, 'Person', 'rounded', 'gray', { fill: 'var(--f-gray)', stroke: 'var(--c-gray)' })),
+      );
+      return [
+        lead,
+        ...mid,
+        ...leaves,
+        ...mid.map((m) => ({ ...arrow(lead, m), endStyle: 'none' as const })),
+        ...leaves.map((l, j) => ({ ...arrow(mid[Math.floor(j / 2)], l), endStyle: 'none' as const })),
+      ];
+    },
+  },
 ];
 
 /* ---------- stickers ---------- */
@@ -648,7 +1007,97 @@ export const STICKERS: StickerDef[] = [
 ];
 
 /** Emoji stickers (drawn by the system's emoji font). */
-export const EMOJI_STICKERS = ['👍', '🎉', '🔥', '🚀', '💡', '❤️', '⭐', '✅', '❌', '⚠️', '📌', '🎯', '🤔', '😀', '👀', '💬'];
+export const EMOJI_STICKERS = [
+  // reactions
+  '👍',
+  '👎',
+  '👏',
+  '🙌',
+  '🙏',
+  '💪',
+  '🤝',
+  '👋',
+  '👀',
+  '💯',
+  // faces
+  '😀',
+  '😂',
+  '🥹',
+  '😍',
+  '🤩',
+  '😎',
+  '🤔',
+  '🧐',
+  '😅',
+  '😬',
+  '😮',
+  '😢',
+  '😡',
+  '🥳',
+  '😴',
+  '🤯',
+  // marks and symbols
+  '✅',
+  '❌',
+  '⚠️',
+  '❓',
+  '❗',
+  '⭐',
+  '✨',
+  '💡',
+  '🎯',
+  '📌',
+  '🔖',
+  '🏷️',
+  '🔥',
+  '💥',
+  '❤️',
+  '💜',
+  '💙',
+  '💚',
+  '🧡',
+  '💛',
+  // work
+  '🚀',
+  '🎉',
+  '🏆',
+  '🥇',
+  '📈',
+  '📉',
+  '📊',
+  '🗓️',
+  '⏰',
+  '⏳',
+  '📝',
+  '📎',
+  '🔗',
+  '💬',
+  '📣',
+  '🔔',
+  '🔒',
+  '🔑',
+  '🧩',
+  '🛠️',
+  '🐛',
+  '💰',
+  '📦',
+  '🧪',
+  // nature and fun
+  '🌱',
+  '🌈',
+  '☀️',
+  '🌙',
+  '⚡',
+  '❄️',
+  '🍕',
+  '☕',
+  '🎨',
+  '🎵',
+  '🐶',
+  '🐱',
+  '🦄',
+  '🐢',
+];
 
 const ALL_STICKERS = [...STICKERS, ...STICKER_SETS.flatMap((s) => s.items)];
 export const stickerDef = (id: string) => ALL_STICKERS.find((s) => s.id === id);

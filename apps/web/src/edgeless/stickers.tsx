@@ -375,8 +375,279 @@ const PAPER: StickerDef[] = [
   paper('twinkle', 'Twinkle', <path d="M50 8 Q54 44 90 50 Q54 56 50 92 Q46 56 10 50 Q46 44 50 8 Z" fill="#3fbf6a" />),
 ];
 
+/* ---------- more arrows ---------- */
+
+const MORE_ARROWS: StickerDef[] = [
+  arrow('down-curve', 'Curve down', 'M18 20 C60 18 80 40 74 76 M62 66 L74 80 L86 64'),
+  arrow('u-turn', 'U-turn', 'M24 84 V44 C24 18 70 18 70 44 V70 M58 60 L70 74 L82 60'),
+  arrow('left-right', 'Both ways', 'M14 50 H86 M26 38 L14 50 L26 62 M74 38 L86 50 L74 62'),
+  arrow('circle', 'Round and round', 'M76 30 A32 32 0 1 0 82 56 M70 20 L78 32 L88 24'),
+  arrow('wave', 'Wave', 'M10 60 C22 36 34 36 44 56 C54 76 66 76 76 46 M64 48 L78 40 L84 56'),
+  arrow('step', 'Steps', 'M14 82 H38 V58 H62 V32 H82 M72 22 L84 32 L72 42'),
+  arrow('scribble-down', 'Scribble down', 'M50 12 C30 20 70 30 46 40 C24 50 72 58 50 74 M40 66 L50 84 L62 68'),
+  arrow('split', 'Split', 'M12 50 H44 M44 50 C58 50 60 26 80 24 M44 50 C58 50 60 74 80 76 M70 16 L82 24 L72 32 M70 68 L82 76 L72 84'),
+  arrow('merge', 'Merge', 'M14 22 C36 22 40 50 58 50 M14 78 C36 78 40 50 58 50 H86 M74 40 L86 50 L74 60'),
+  arrow('hook', 'Hook', 'M26 16 V58 C26 80 62 80 62 58 V46 M50 56 L62 42 L74 56'),
+  arrow('bounce', 'Bounce', 'M8 76 Q20 30 34 76 Q48 40 60 76 Q70 52 84 40 M72 38 L86 38 L84 52'),
+  arrow('lasso', 'Lasso', 'M20 40 C20 18 70 16 70 38 C70 58 30 60 34 46 C38 34 60 50 78 78 M66 76 L80 82 L80 66'),
+  arrow('thick-down', 'Big down arrow', 'M38 14 H62 V54 H78 L50 86 L22 54 H38 Z'),
+  arrow('curly', 'Curly', 'M12 70 C12 40 40 40 40 58 C40 76 18 70 28 52 C40 32 74 36 82 20 M70 18 L84 18 L82 32'),
+  arrow('point', 'Point here', 'M86 50 H40 M52 36 L36 50 L52 64 M18 40 a10 10 0 1 0 0.1 0', <circle cx="18" cy="50" r="6" fill="#a3a8b0" stroke="none" />),
+];
+
+/* ---------- more doodles ---------- */
+
+const MORE_DOODLES: StickerDef[] = [
+  doodle(
+    'star',
+    'Star',
+    '#ffe07a',
+    'M50 10 L61 38 L90 40 L67 58 L75 88 L50 71 L25 88 L33 58 L10 40 L39 38 Z',
+    <path d="M50 10 L61 38 L90 40 L67 58 L75 88 L50 71 L25 88 L33 58 L10 40 L39 38 Z" />,
+  ),
+  doodle(
+    'check',
+    'Done',
+    '#8fe0a8',
+    'M50 12 a38 38 0 1 0 0.1 0 Z',
+    <>
+      <circle cx="50" cy="50" r="38" />
+      <path d="M30 52 L44 66 L72 36" strokeWidth={8} />
+    </>,
+  ),
+  doodle('bolt', 'Zap', '#ffe07a', 'M58 8 L22 56 H46 L38 92 L78 40 H54 Z', <path d="M58 8 L22 56 H46 L38 92 L78 40 H54 Z" />),
+  doodle(
+    'cloud',
+    'Cloud',
+    '#cfe4ff',
+    'M28 72 C12 72 10 50 26 48 C24 30 46 24 54 38 C62 26 84 32 80 50 C94 52 92 72 76 72 Z',
+    <path d="M28 72 C12 72 10 50 26 48 C24 30 46 24 54 38 C62 26 84 32 80 50 C94 52 92 72 76 72 Z" />,
+  ),
+  doodle(
+    'sun',
+    'Sunny',
+    '#ffd47a',
+    'M50 30 a20 20 0 1 0 0.1 0 Z',
+    <>
+      <circle cx="50" cy="50" r="20" />
+      <path d="M50 10 V20 M50 80 V90 M10 50 H20 M80 50 H90 M22 22 L29 29 M71 71 L78 78 M78 22 L71 29 M29 71 L22 78" />
+    </>,
+  ),
+  doodle(
+    'bulb',
+    'Bright idea',
+    '#ffe07a',
+    'M50 12 C30 12 20 28 22 42 C24 54 34 58 36 70 H64 C66 58 76 54 78 42 C80 28 70 12 50 12 Z',
+    <>
+      <path d="M50 12 C30 12 20 28 22 42 C24 54 34 58 36 70 H64 C66 58 76 54 78 42 C80 28 70 12 50 12 Z" />
+      <path d="M38 80 H62 M42 90 H58" />
+    </>,
+  ),
+  doodle(
+    'rocket',
+    'Launch',
+    '#c9ccd2',
+    'M50 8 C68 22 72 48 64 70 H36 C28 48 32 22 50 8 Z',
+    <>
+      <path d="M50 8 C68 22 72 48 64 70 H36 C28 48 32 22 50 8 Z" />
+      <circle cx="50" cy="38" r="7" strokeWidth={4} />
+      <path d="M36 58 L22 76 L36 72 M64 58 L78 76 L64 72 M42 78 L50 92 L58 78" strokeWidth={4} />
+    </>,
+  ),
+  doodle(
+    'thumbs',
+    'Nice',
+    '#f8d79a',
+    'M30 46 H16 V86 H30 Z M30 84 V46 L46 14 C54 14 58 20 56 30 L52 42 H78 C86 42 90 50 86 58 L78 80 C76 84 72 86 66 86 H36',
+    <path d="M30 46 H16 V86 H30 Z M30 84 V46 L46 14 C54 14 58 20 56 30 L52 42 H78 C86 42 90 50 86 58 L78 80 C76 84 72 86 66 86 H36" />,
+  ),
+  doodle(
+    'flag',
+    'Goal',
+    '#f4a6a6',
+    'M26 14 H78 L66 34 L78 54 H26 Z',
+    <>
+      <path d="M26 14 H78 L66 34 L78 54 H26 Z" />
+      <path d="M26 14 V90" />
+    </>,
+  ),
+  doodle(
+    'chat',
+    'Say',
+    '#cfe4ff',
+    'M14 22 H86 V66 H44 L26 84 V66 H14 Z',
+    <>
+      <path d="M14 22 H86 V66 H44 L26 84 V66 H14 Z" />
+      <path d="M30 40 H70 M30 52 H56" strokeWidth={4} />
+    </>,
+  ),
+  doodle(
+    'clock',
+    'Time',
+    '#d7cdfb',
+    'M50 12 a38 38 0 1 0 0.1 0 Z',
+    <>
+      <circle cx="50" cy="50" r="38" />
+      <path d="M50 26 V50 L66 60" />
+    </>,
+  ),
+  doodle(
+    'wink',
+    'Wink',
+    '#f8d79a',
+    'M50 12 a38 38 0 1 0 0.1 0 Z',
+    <>
+      <circle cx="50" cy="50" r="38" />
+      <path d="M30 42 q6 -6 12 0 M58 38 v8 M32 62 Q50 76 68 62" strokeWidth={5} />
+    </>,
+  ),
+  doodle(
+    'trophy',
+    'Winner',
+    '#ffe07a',
+    'M30 14 H70 V40 C70 56 30 56 30 40 Z',
+    <>
+      <path d="M30 14 H70 V40 C70 56 30 56 30 40 Z" />
+      <path d="M30 22 H16 C16 38 26 42 32 42 M70 22 H84 C84 38 74 42 68 42 M50 54 V70 M34 84 H66 V74 H34 Z" />
+    </>,
+  ),
+  doodle(
+    'music',
+    'Music',
+    '#f4a6a6',
+    'M30 70 a10 8 0 1 0 0.1 0 Z M70 62 a10 8 0 1 0 0.1 0 Z',
+    <>
+      <ellipse cx="30" cy="72" rx="10" ry="8" />
+      <ellipse cx="70" cy="64" rx="10" ry="8" />
+      <path d="M40 72 V24 L80 16 V64" />
+    </>,
+  ),
+  doodle(
+    'ghost',
+    'Boo',
+    '#e9ecf0',
+    'M20 88 V44 C20 22 34 12 50 12 C66 12 80 22 80 44 V88 L68 78 L58 88 L50 78 L42 88 L32 78 Z',
+    <>
+      <path d="M20 88 V44 C20 22 34 12 50 12 C66 12 80 22 80 44 V88 L68 78 L58 88 L50 78 L42 88 L32 78 Z" />
+      <circle cx="40" cy="44" r="4" fill="#141414" />
+      <circle cx="60" cy="44" r="4" fill="#141414" />
+    </>,
+  ),
+];
+
+/* ---------- more paper ---------- */
+
+const MORE_PAPER: StickerDef[] = [
+  paper(
+    'done',
+    'Done!',
+    <>
+      <rect x="8" y="30" width="84" height="40" rx="8" fill="#3fbf6a" transform="rotate(-6 50 50)" />
+      <text x="50" y="58" textAnchor="middle" fontSize="22" fontWeight="800" fill="#fff" fontFamily="var(--font-sans)" transform="rotate(-6 50 50)">
+        DONE!
+      </text>
+    </>,
+  ),
+  paper(
+    'new',
+    'New',
+    <>
+      <path
+        d={
+          Array.from({ length: 24 }, (_, i) => {
+            const a = (i / 24) * Math.PI * 2;
+            const r = i % 2 ? 36 : 44;
+            return `${i ? 'L' : 'M'}${50 + Math.cos(a) * r},${50 + Math.sin(a) * r}`;
+          }).join(' ') + ' Z'
+        }
+        fill="#f7a43a"
+      />
+      <text x="50" y="57" textAnchor="middle" fontSize="20" fontWeight="800" fill="#fff" fontFamily="var(--font-sans)">
+        NEW
+      </text>
+    </>,
+  ),
+  paper(
+    'wip',
+    'Work in progress',
+    <>
+      <rect x="6" y="34" width="88" height="32" rx="4" fill="#ffd23f" />
+      <path d="M14 34 L6 46 M30 34 L14 66 M46 34 L30 66 M62 34 L46 66 M78 34 L62 66 M94 34 L78 66 M94 50 L86 66" stroke="#222" strokeWidth="6" />
+    </>,
+  ),
+  paper(
+    'idea',
+    'Idea',
+    <>
+      <path d="M50 10 C30 10 20 26 22 40 C24 54 34 58 36 70 H64 C66 58 76 54 78 40 C80 26 70 10 50 10 Z" fill="#ffd23f" />
+      <rect x="38" y="74" width="24" height="14" rx="3" fill="#8d939c" />
+    </>,
+  ),
+  paper('heart', 'Love it', <path d="M50 88 C20 66 8 50 10 32 C12 18 32 10 50 28 C68 10 88 18 90 32 C92 50 80 66 50 88 Z" fill="#e2524c" />),
+  paper(
+    'thumbs',
+    'Thumbs up',
+    <path
+      d="M14 46 H30 V88 H14 Z M34 86 V46 L52 12 C60 12 64 18 62 28 L58 42 H82 C89 42 94 49 92 56 L84 82 C82 87 78 90 72 90 H40 C37 90 34 89 34 86 Z"
+      fill="#4aa3ff"
+    />,
+  ),
+  paper('crown', 'Crown', <path d="M10 34 L30 54 L50 18 L70 54 L90 34 L82 80 H18 Z" fill="#f2cf5b" />),
+  paper(
+    'fire',
+    'Hot',
+    <>
+      <path d="M50 8 Q58 30 70 22 Q90 46 82 66 Q74 90 50 90 Q24 90 18 66 Q12 44 32 30 Q34 44 42 40 Q40 22 50 8 Z" fill="#f7743a" />
+      <path d="M50 46 Q54 58 62 56 Q66 74 50 80 Q34 74 38 60 Q44 62 50 46 Z" fill="#ffd23f" />
+    </>,
+  ),
+  paper('speech', 'Speech bubble', <path d="M12 16 H88 Q94 16 94 22 V62 Q94 68 88 68 H44 L24 86 V68 H12 Q6 68 6 62 V22 Q6 16 12 16 Z" fill="#7b55d6" />),
+  paper(
+    'target',
+    'On target',
+    <>
+      <circle cx="50" cy="50" r="40" fill="#e2524c" />
+      <circle cx="50" cy="50" r="28" fill="#fff" />
+      <circle cx="50" cy="50" r="16" fill="#e2524c" />
+      <circle cx="50" cy="50" r="6" fill="#fff" />
+    </>,
+  ),
+  paper('arrow-up', 'Up', <path d="M50 8 L86 46 H64 V92 H36 V46 H14 Z" fill="#3fbf6a" />),
+  paper('arrow-down', 'Down', <path d="M50 92 L14 54 H36 V8 H64 V54 H86 Z" fill="#e2524c" />),
+  paper(
+    'question',
+    'Question',
+    <>
+      <circle cx="50" cy="50" r="40" fill="#4aa3ff" />
+      <path d="M38 40 C38 28 46 22 52 22 C62 22 66 30 64 38 C62 46 52 48 52 58" fill="none" stroke="#fff" strokeWidth="8" strokeLinecap="round" />
+      <circle cx="52" cy="72" r="5" fill="#fff" />
+    </>,
+  ),
+  paper(
+    'coffee',
+    'Coffee break',
+    <>
+      <path d="M18 40 H72 V66 C72 80 62 88 50 88 H40 C28 88 18 80 18 66 Z" fill="#8a5a3c" />
+      <path d="M72 46 H80 C88 46 88 64 80 64 H72" fill="none" stroke="#8a5a3c" strokeWidth="6" />
+      <path d="M34 16 C30 24 38 26 34 34 M50 14 C46 22 54 24 50 32" fill="none" stroke="#b9bdc4" strokeWidth="4" strokeLinecap="round" />
+    </>,
+  ),
+  paper(
+    'party',
+    'Party',
+    <>
+      <path d="M14 88 L36 30 L70 64 Z" fill="#7b55d6" />
+      <path d="M26 58 L48 46 M20 74 L58 56" stroke="#ffd23f" strokeWidth="5" />
+      <circle cx="70" cy="22" r="5" fill="#e2524c" />
+      <circle cx="84" cy="40" r="4" fill="#3fbf6a" />
+      <circle cx="56" cy="14" r="3.5" fill="#4aa3ff" />
+      <path d="M66 36 L80 30 M74 50 L88 54" stroke="#f7a43a" strokeWidth="4" strokeLinecap="round" />
+    </>,
+  ),
+];
+
 export const STICKER_SETS: StickerSet[] = [
-  { id: 'arrows', name: 'Arrows', items: ARROWS },
-  { id: 'doodles', name: 'Doodles', items: DOODLES },
-  { id: 'paper', name: 'Paper', items: PAPER },
+  { id: 'arrows', name: 'Arrows', items: [...ARROWS, ...MORE_ARROWS] },
+  { id: 'doodles', name: 'Doodles', items: [...DOODLES, ...MORE_DOODLES] },
+  { id: 'paper', name: 'Paper', items: [...PAPER, ...MORE_PAPER] },
 ];
