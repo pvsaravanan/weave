@@ -29,7 +29,6 @@ import {
   ListOrdered,
   ArrowRightFromLine,
   ArrowLeftFromLine,
-  Highlighter,
   Network,
   LayoutTemplate,
   PanelTop,
@@ -56,7 +55,6 @@ import {
   Maximize,
   Minus,
   MousePointer2,
-  PenLine,
   Plus,
   Presentation,
   Shapes,
@@ -177,50 +175,20 @@ export function MainToolbar({
         </div>
       )}
       {penActive && (
-        <div className="sub-toolbar pen-switch" role="radiogroup" aria-label="Pen or highlighter">
-          <button role="radio" aria-checked={tool === 'brush'} className={`text${tool === 'brush' ? ' active' : ''}`} onClick={() => setTool('brush')}>
-            <PenLine size={15} /> Pen
-          </button>
-          <button role="radio" aria-checked={tool === 'highlighter'} className={`text${tool === 'highlighter' ? ' active' : ''}`} onClick={() => setTool('highlighter')}>
-            <Highlighter size={15} /> Highlighter
-          </button>
-        </div>
+        <PenMenu
+          tool={tool === 'highlighter' ? 'highlighter' : 'brush'}
+          setTool={setTool}
+          pen={tool === 'highlighter' ? marker : brush}
+          setPen={tool === 'highlighter' ? setMarker : setBrush}
+          brushColor={brush.color}
+          markerColor={marker.color}
+        />
       )}
       {tool === 'shape' && (
         <div className="sub-toolbar">
           {SHAPES.map((s) => (
             <button key={s.kind} title={s.label} className={shapeKind === s.kind ? 'active' : ''} onClick={() => setShapeKind(s.kind)}>
               <s.icon size={18} />
-            </button>
-          ))}
-        </div>
-      )}
-      {tool === 'highlighter' && (
-        <div className="sub-toolbar">
-          {[12, 20, 32].map((w) => (
-            <button key={w} title={`${w}px`} className={marker.width === w ? 'active' : ''} onClick={() => setMarker({ ...marker, width: w })}>
-              <span className="dot" style={{ width: w / 2 + 4, height: w / 2 + 4, background: 'currentColor', opacity: 0.5 }} />
-            </button>
-          ))}
-          <span className="sep" />
-          {MARKER_COLORS.map((c) => (
-            <button key={c} className={marker.color === c ? 'active' : ''} onClick={() => setMarker({ ...marker, color: c })}>
-              <span className="swatch" style={{ background: c, opacity: 0.6 }} />
-            </button>
-          ))}
-        </div>
-      )}
-      {tool === 'brush' && (
-        <div className="sub-toolbar">
-          {[2, 4, 8, 14].map((w) => (
-            <button key={w} title={`${w}px`} className={brush.width === w ? 'active' : ''} onClick={() => setBrush({ ...brush, width: w })}>
-              <span className="dot" style={{ width: w + 2, height: w + 2, background: 'currentColor' }} />
-            </button>
-          ))}
-          <span className="sep" />
-          {INK.map((c) => (
-            <button key={c} className={brush.color === c ? 'active' : ''} onClick={() => setBrush({ ...brush, color: c })}>
-              <span className="swatch" style={{ background: c }} />
             </button>
           ))}
         </div>
@@ -267,11 +235,8 @@ export function MainToolbar({
           <TrayTool label="Note (N)" active={tool === 'note'} onClick={() => setTool('note')}>
             <NoteArt />
           </TrayTool>
-          <TrayTool label={tool === 'highlighter' ? 'Highlighter (⇧P)' : 'Pen (P)'} active={penActive} onClick={() => setTool(penActive ? tool : 'brush')} wide>
-            <span className="art-pair">
-              <PencilArt color={brush.color} />
-              <MarkerArt color={marker.color} />
-            </span>
+          <TrayTool label={tool === 'highlighter' ? 'Highlighter (⇧P)' : 'Pen (P)'} active={penActive} onClick={() => setTool(penActive ? tool : 'brush')}>
+            {tool === 'highlighter' ? <MarkerArt color={marker.color} /> : <PencilArt color={brush.color} />}
           </TrayTool>
           <TrayTool label="Eraser (E)" active={tool === 'eraser'} onClick={() => setTool('eraser')}>
             <EraserArt />
@@ -391,7 +356,74 @@ function LinkButton({ docId, onLink, className = 'quick-tool' }: { docId: string
   );
 }
 
-const MARKER_COLORS = ['var(--c-yellow)', 'var(--c-green)', 'var(--c-pink)', 'var(--c-blue)', 'var(--c-orange)'];
+/** Drawing colours, in the menu's order (theme colours, so they suit light and dark boards). */
+export const PEN_COLORS = ['var(--c-red)', 'var(--c-orange)', 'var(--c-yellow)', 'var(--c-green)', 'var(--c-blue)', 'var(--c-purple)', 'var(--c-pink)', 'var(--c-gray)', 'var(--c-ink)', '#ffffff'];
+/** The six widths of each drawing tool. */
+export const PEN_WIDTHS = { brush: [2, 4, 6, 8, 10, 12], highlighter: [10, 14, 18, 24, 30, 36] } as const;
+
+/** Pen / highlighter, a six-step width slider and the colours. */
+function PenMenu({
+  tool,
+  setTool,
+  pen,
+  setPen,
+  brushColor,
+  markerColor,
+}: {
+  tool: 'brush' | 'highlighter';
+  setTool: (t: Tool) => void;
+  pen: { color: string; width: number };
+  setPen: (p: { color: string; width: number }) => void;
+  brushColor: string;
+  markerColor: string;
+}) {
+  const widths = PEN_WIDTHS[tool];
+  // the step at or just below the current width
+  const step = Math.max(0, widths.reduce((best, w, i) => (w <= pen.width ? i : best), 0));
+  return (
+    <div className="sub-toolbar pen-menu">
+      <div className="pen-pick" role="radiogroup" aria-label="Drawing tool">
+        <button role="radio" aria-checked={tool === 'brush'} aria-label="Pen" title="Pen (P)" className={`pen-art${tool === 'brush' ? ' active' : ''}`} onClick={() => setTool('brush')}>
+          <PencilArt color={brushColor} />
+        </button>
+        <button role="radio" aria-checked={tool === 'highlighter'} aria-label="Highlighter" title="Highlighter (⇧P)" className={`pen-art${tool === 'highlighter' ? ' active' : ''}`} onClick={() => setTool('highlighter')}>
+          <MarkerArt color={markerColor} />
+        </button>
+      </div>
+      <span className="sep" />
+      <div className="width-slider" role="radiogroup" aria-label="Width">
+        <span className="width-track" />
+        <span className="width-fill" style={{ width: `${(step / (widths.length - 1)) * 100}%` }} />
+        {widths.map((w, i) => (
+          <button
+            key={w}
+            role="radio"
+            aria-checked={i === step}
+            aria-label={`${w}px`}
+            title={`${w}px`}
+            className={`width-step${i < step ? ' before' : ''}${i === step ? ' current' : ''}`}
+            onClick={() => setPen({ ...pen, width: w })}
+          />
+        ))}
+      </div>
+      <span className="sep" />
+      <div className="pen-colors" role="radiogroup" aria-label="Colour">
+        {PEN_COLORS.map((c) => (
+          <button
+            key={c}
+            role="radio"
+            aria-checked={pen.color === c}
+            aria-label={c.replace(/var\(--c-|\)/g, '').replace('#ffffff', 'white').replace('ink', 'black')}
+            className={`pen-color${pen.color === c ? ' current' : ''}`}
+            onClick={() => setPen({ ...pen, color: c })}
+          >
+            <span style={{ background: c }} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Templates and stickers: a searchable panel above the toolbar. */
 function TemplatesButton({

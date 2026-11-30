@@ -147,7 +147,7 @@ export function Edgeless({ docId }: { docId: string }) {
   const [brush, setBrush] = useState({ color: 'var(--c-ink)', width: 4 });
   // the kind of line the connector tool draws (C again cycles it)
   const [connectorTool, setConnectorTool] = useState<ConnectorMode>('curve');
-  const [marker, setMarker] = useState({ color: 'var(--c-yellow)', width: 20 });
+  const [marker, setMarker] = useState({ color: 'var(--c-yellow)', width: 18 });
   // what a new note starts as (the note tool's menu)
   const [noteKind, setNoteKind] = useState<NoteKind>('paragraph');
   // mind maps: the node picked (keyboard target), the one being typed in, and a drop target while dragging

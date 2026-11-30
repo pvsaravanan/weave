@@ -103,7 +103,7 @@ describe('highlighter, stickers, templates', () => {
     await pointer(window, 'pointerup', 100, 20);
     const b = els().find((e): e is BrushElement => e.type === 'brush')!;
     expect(b.highlighter).toBe(true);
-    expect(b.width).toBe(20);
+    expect(b.width).toBe(18); // the middle step of the highlighter widths
     expect(host.querySelector('.highlighter-stroke')).not.toBeNull();
   });
 
@@ -170,8 +170,9 @@ describe('the illustrated toolbar', () => {
     const code = els().filter((e) => e.type === 'note').at(-1) as Extract<SurfaceElement, { type: 'note' }>;
     expect(code.blocks[0]).toMatchObject({ type: 'code', language: 'plain' });
     await act(async () => tray('Pen').click());
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.pen-switch button')].find((b) => b.textContent?.includes('Highlighter'))!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.pen-menu [aria-label="Highlighter"]')!.click());
     expect(tray('Highlighter').classList.contains('active')).toBe(true);
+    expect(host.querySelector('.pen-menu .pen-art.active')!.getAttribute('aria-label')).toBe('Highlighter');
   });
 
   it('links a doc as a card, and a video link as an embed', async () => {
@@ -190,5 +191,20 @@ describe('the illustrated toolbar', () => {
     });
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(notes()[1].blocks[0]).toMatchObject({ type: 'embed', embed: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  });
+
+  it('the pen menu sets width (six steps) and colour for the next stroke', async () => {
+    await act(async () => tray('Pen').click());
+    const steps = host.querySelectorAll<HTMLButtonElement>('.pen-menu .width-step');
+    expect(steps.length).toBe(6);
+    expect(host.querySelector('.pen-menu .width-step.current')!.getAttribute('aria-label')).toBe('4px');
+    await act(async () => steps[4].click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.pen-menu [aria-label="purple"]')!.click());
+    expect(host.querySelectorAll('.pen-menu .pen-color').length).toBe(10);
+    expect(host.querySelector('.pen-menu .pen-color.current')!.getAttribute('aria-label')).toBe('purple');
+    await pointer(canvas(), 'pointerdown', 10, 10);
+    await pointer(window, 'pointermove', 80, 40);
+    await pointer(window, 'pointerup', 80, 40);
+    expect(els().find((e) => e.type === 'brush')).toMatchObject({ width: 10, color: 'var(--c-purple)' });
   });
 });

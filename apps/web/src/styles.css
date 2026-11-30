@@ -6859,3 +6859,158 @@ input.frame-title.editing {
     font-size: 14px;
   }
 }
+
+/* ---------- the pen menu ---------- */
+.sub-toolbar.pen-menu {
+  gap: 4px;
+  height: 64px;
+  padding: 0 18px;
+  border-radius: 16px;
+  overflow: visible;
+}
+.pen-menu .sep {
+  height: 30px;
+  margin: 0 14px;
+}
+.pen-pick {
+  display: flex;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 6px;
+  overflow: hidden;
+  /* let the tool in use stand up out of the bar */
+  margin-top: -40px;
+  padding-top: 40px;
+  clip-path: inset(0 0 0 0);
+}
+.pen-menu .pen-art {
+  position: relative;
+  width: 54px;
+  height: 64px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+.pen-menu .pen-art:hover,
+.pen-menu .pen-art.active {
+  background: none;
+}
+.pen-art svg {
+  position: absolute;
+  left: 50%;
+  bottom: -24px;
+  width: 72px;
+  height: 58px;
+  transform: translateX(-50%);
+  transition: transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+  filter: drop-shadow(0 2px 3px rgba(15, 15, 30, 0.12));
+}
+.pen-art:hover svg {
+  transform: translateX(-50%) translateY(-6px);
+}
+.pen-art.active svg {
+  transform: translateX(-50%) translateY(-30px);
+}
+.width-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 176px;
+  height: 32px;
+}
+.width-track,
+.width-fill {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--border-strong);
+  border-radius: 1px;
+}
+.width-fill {
+  right: auto;
+  max-width: calc(100% - 16px);
+  background: var(--text-2);
+}
+.pen-menu .width-step {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+.pen-menu .width-step::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: transform 0.12s;
+}
+.pen-menu .width-step.before::before {
+  background: var(--text-2);
+}
+.pen-menu .width-step.current::before {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background: var(--text-2);
+}
+.pen-menu .width-step:hover {
+  background: none;
+}
+.pen-menu .width-step:hover::before {
+  transform: scale(1.15);
+}
+.pen-colors {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pen-menu .pen-color {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: none;
+}
+.pen-menu .pen-color:hover {
+  background: none;
+}
+.pen-color span {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(15, 15, 30, 0.12);
+  transition: transform 0.12s;
+}
+.pen-color:hover span {
+  transform: scale(1.1);
+}
+.pen-color.current {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pen-art svg {
+    transition: none;
+  }
+}
+@media (max-width: 900px) {
+  .pen-colors {
+    gap: 2px;
+  }
+  .width-slider {
+    width: 120px;
+  }
+}
