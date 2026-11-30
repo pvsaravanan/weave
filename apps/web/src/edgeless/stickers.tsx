@@ -381,7 +381,7 @@ const MORE_ARROWS: StickerDef[] = [
   arrow('down-curve', 'Curve down', 'M18 20 C60 18 80 40 74 76 M62 66 L74 80 L86 64'),
   arrow('u-turn', 'U-turn', 'M24 84 V44 C24 18 70 18 70 44 V70 M58 60 L70 74 L82 60'),
   arrow('left-right', 'Both ways', 'M14 50 H86 M26 38 L14 50 L26 62 M74 38 L86 50 L74 62'),
-  arrow('circle', 'Round and round', 'M76 30 A32 32 0 1 0 82 56 M70 20 L78 32 L88 24'),
+  arrow('circle', 'Round and round', 'M76 67 A30 30 0 1 1 76 37 M64.5 32 L76 37 L77.5 24.5'),
   arrow('wave', 'Wave', 'M10 60 C22 36 34 36 44 56 C54 76 66 76 76 46 M64 48 L78 40 L84 56'),
   arrow('step', 'Steps', 'M14 82 H38 V58 H62 V32 H82 M72 22 L84 32 L72 42'),
   arrow('scribble-down', 'Scribble down', 'M50 12 C30 20 70 30 46 40 C24 50 72 58 50 74 M40 66 L50 84 L62 68'),
