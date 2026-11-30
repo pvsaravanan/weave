@@ -109,14 +109,27 @@ describe('highlighter, stickers, templates', () => {
 
   it('inserts a template and a sticker in the middle of the view', async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Templates and stickers"]')!.click());
-    const card = [...document.querySelectorAll<HTMLButtonElement>('.template-card')].find((c) => c.textContent?.includes('Kanban'))!;
-    await act(async () => card.click());
+    const tab = (name: string) =>
+      act(async () => [...document.querySelectorAll<HTMLButtonElement>('.templates-tabs [role="tab"]')].find((x) => x.textContent === name)!.click());
+    expect([...document.querySelectorAll('.templates-tabs [role="tab"]')].map((x) => x.textContent)).toEqual([
+      'Arrows',
+      'Doodles',
+      'Paper',
+      'Emoji',
+      'Brainstorming',
+      'Marketing',
+      'Presentation',
+      'Project Management',
+    ]);
+    expect(document.querySelectorAll('.sticker-card').length).toBe(15); // the arrows
+    await tab('Project Management');
+    await act(async () => document.querySelector<HTMLButtonElement>('.template-card[aria-label="Kanban board"]')!.click());
     const frames = els().filter((e) => e.type === 'frame');
     expect(frames.map((f) => (f as Extract<SurfaceElement, { type: 'frame' }>).title)).toEqual(['To do', 'Doing', 'Done']);
     expect(els()[0].type).toBe('frame'); // frames go underneath
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Templates and stickers"]')!.click());
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'Stickers')!.click());
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Star"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.templates-tabs [role="tab"]')].find((x) => x.textContent === 'Paper')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('.sticker-card[aria-label="Star"]')!.click());
     const s = els().find((e) => e.type === 'sticker')!;
     expect(s).toMatchObject({ sticker: 'star', x: 552, y: 352, w: 96 });
     expect(host.querySelector('.el-sticker svg')).not.toBeNull();
@@ -281,5 +294,23 @@ describe('the illustrated toolbar', () => {
     await act(async () => tray('Mind map').click());
     await act(async () => host.querySelector<HTMLButtonElement>('.mind-menu [aria-label="Text"]')!.click());
     expect(host.querySelector('.mind-menu [aria-label="Text"]')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the templates panel searches everything, forgiving small typos', async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Templates and stickers"]')!.click());
+    const input = document.querySelector<HTMLInputElement>('.templates-search')!;
+    expect(input.placeholder).toBe('Search file or anything...');
+    const search = (v: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await search('fishbne');
+    expect(document.querySelector('.template-card')!.getAttribute('aria-label')).toBe('Fishbone');
+    expect(document.querySelector('.templates-tabs')).toBeNull(); // results come from every tab
+    await search('heart');
+    expect([...document.querySelectorAll('.sticker-card')].map((c) => c.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Heart', 'Pixel heart']));
+    await search('zzzzqq');
+    expect(document.querySelector('.templates-empty')).not.toBeNull();
   });
 });

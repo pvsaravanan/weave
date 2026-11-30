@@ -76,7 +76,7 @@ import { EraserArt, ImportMapArt, MarkerArt, MediaArt, MindArt, MindStyleArt, No
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { boundsOf } from '@weave/core/geometry';
-import { EMOJI_STICKERS, STICKERS, TEMPLATES, type Template } from './templates';
+import { EMOJI_STICKERS, STICKERS, STICKER_SETS, TEMPLATES, TEMPLATE_CATEGORIES, type Template } from './templates';
 import type { ExportKind } from './exportBoard';
 import type { Alignment } from '@weave/core/canvas';
 
@@ -541,7 +541,59 @@ function PenMenu({
   );
 }
 
-/** Templates and stickers: a searchable panel above the toolbar. */
+/** Letters of `a` found in order in `b` (longest common subsequence). */
+function lcs(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  return dp[a.length][b.length];
+}
+
+/**
+ * How well a search matches a name: each search word against the name's words: whole or prefix
+ * matches count most, a word with a typo or two (most letters in order, similar length) less.
+ * 0 when any search word matches nothing. Words in `name` come before `extra` ones.
+ */
+function fuzzy(q: string, name: string, extra = ''): number {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const nameWords = words(name);
+  const extraWords = words(extra);
+  let total = 0;
+  for (const w of words(q)) {
+    let best = 0;
+    for (const [list, weight] of [
+      [nameWords, 1],
+      [extraWords, 0.6],
+    ] as const)
+      for (const x of list) {
+        let s = 0;
+        if (x === w) s = 120;
+        else if (x.startsWith(w)) s = 100;
+        else if (x.includes(w)) s = 70;
+        else if (w.length >= 4 && Math.abs(x.length - w.length) <= 2) {
+          const share = lcs(w, x) / Math.max(w.length, x.length);
+          if (share >= 0.75) s = share * 60;
+        }
+        best = Math.max(best, s * weight);
+      }
+    if (!best) return 0;
+    total += best;
+  }
+  return total;
+}
+
+type PanelItem = { kind: 'sticker'; id: string; name: string; draw: () => React.ReactNode; tab: string } | { kind: 'emoji'; id: string; name: string; tab: string } | { kind: 'template'; t: Template; name: string; tab: string };
+
+/** Everything the panel offers, by tab: sticker sets first, then template categories. */
+function panelItems(): { tabs: string[]; items: PanelItem[] } {
+  const items: PanelItem[] = [];
+  for (const set of STICKER_SETS)
+    for (const s of set.id === 'paper' ? [...set.items, ...STICKERS] : set.items) items.push({ kind: 'sticker', id: s.id, name: s.name, draw: s.draw, tab: set.name });
+  for (const e of EMOJI_STICKERS) items.push({ kind: 'emoji', id: `emoji:${e}`, name: e, tab: 'Emoji' });
+  for (const c of TEMPLATE_CATEGORIES) for (const t of TEMPLATES.filter((x) => x.category === c)) items.push({ kind: 'template', t, name: `${t.name} ${t.keywords}`, tab: c });
+  return { tabs: [...STICKER_SETS.map((s) => s.name), 'Emoji', ...TEMPLATE_CATEGORIES], items };
+}
+
+/** Templates and stickers: search, category tabs, and a grid of cards (above the toolbar). */
 function TemplatesButton({
   onTemplate,
   onSticker,
@@ -553,106 +605,122 @@ function TemplatesButton({
   button?: React.ReactNode;
   className?: string;
 }) {
-  const [tab, setTab] = useState<'templates' | 'stickers'>('templates');
+  const { tabs, items } = useMemo(panelItems, []);
+  const [tab, setTab] = useState(tabs[0]);
   const [q, setQ] = useState('');
-  const query = q.trim().toLowerCase();
-  const templates = TEMPLATES.filter((t) => !query || `${t.name} ${t.category} ${t.keywords}`.toLowerCase().includes(query));
-  const stickers = STICKERS.filter((s) => !query || s.name.toLowerCase().includes(query));
-  const categories = [...new Set(templates.map((t) => t.category))];
+  const query = q.trim();
+  const shown = query
+    ? items
+        .map((it) => ({ it, score: it.kind === 'template' ? fuzzy(query, it.t.name, `${it.t.keywords} ${it.tab}`) : fuzzy(query, it.name, it.tab) }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.it)
+    : items.filter((it) => it.tab === tab);
   return (
-    <MenuButton label="Templates and stickers" tip="Templates and stickers" className={className} button={button ?? <LayoutTemplate size={20} />} align="end">
+    <MenuButton
+      label="Templates and stickers"
+      tip="Templates and stickers"
+      className={className}
+      button={button ?? <LayoutTemplate size={20} />}
+      align="end"
+      popoverClassName="templates-popover"
+    >
       {(close) => (
-        <div className="menu templates-panel" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="templates-head">
-            <div className="tb-segmented" role="tablist">
-              <button role="tab" aria-selected={tab === 'templates'} className={`tb-btn text${tab === 'templates' ? ' active' : ''}`} onClick={() => setTab('templates')}>
-                Templates
-              </button>
-              <button role="tab" aria-selected={tab === 'stickers'} className={`tb-btn text${tab === 'stickers' ? ' active' : ''}`} onClick={() => setTab('stickers')}>
-                Stickers
-              </button>
-            </div>
-            <input className="input sm" placeholder="Search" aria-label="Search templates and stickers" value={q} onChange={(e) => setQ(e.target.value)} onMouseDown={(e) => e.stopPropagation()} />
-          </div>
-          <div className="templates-body">
-            {tab === 'templates' &&
-              categories.map((c) => (
-                <div key={c}>
-                  <div className="menu-title">{c}</div>
-                  <div className="template-grid">
-                    {templates
-                      .filter((t) => t.category === c)
-                      .map((t) => (
-                        <button key={t.id} className="template-card" onClick={() => (onTemplate(t), close())}>
-                          <TemplatePreview t={t} />
-                          <span>{t.name}</span>
-                        </button>
-                      ))}
-                  </div>
-                </div>
+        <div className="templates-panel" onPointerDown={(e) => e.stopPropagation()}>
+          <input
+            className="templates-search"
+            placeholder="Search file or anything..."
+            aria-label="Search templates and stickers"
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onMouseDown={(e) => e.stopPropagation()}
+          />
+          {!query && (
+            <div className="templates-tabs" role="tablist">
+              {tabs.map((name) => (
+                <button key={name} role="tab" aria-selected={tab === name} className={tab === name ? 'active' : ''} onClick={() => setTab(name)}>
+                  {name}
+                </button>
               ))}
-            {tab === 'templates' && !templates.length && <div className="nav-empty">No templates match</div>}
-            {tab === 'stickers' && (
-              <>
-                <div className="sticker-grid">
-                  {stickers.map((s) => (
-                    <button key={s.id} className="sticker-option" title={s.name} aria-label={s.name} onClick={() => (onSticker(s.id), close())}>
-                      <svg viewBox="0 0 100 100" width="40" height="40">
-                        {s.draw()}
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-                {!query && (
-                  <>
-                    <div className="menu-title">Emoji</div>
-                    <div className="sticker-grid">
-                      {EMOJI_STICKERS.map((e) => (
-                        <button key={e} className="sticker-option emoji" aria-label={e} onClick={() => (onSticker(`emoji:${e}`), close())}>
-                          {e}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </>
+            </div>
+          )}
+          <div className={`templates-grid${shown.some((it) => it.kind === 'template') ? ' boards' : ''}`}>
+            {shown.map((it) =>
+              it.kind === 'template' ? (
+                <button key={it.t.id} className="template-card" title={it.t.name} aria-label={it.t.name} onClick={() => (onTemplate(it.t), close())}>
+                  <TemplatePreview t={it.t} />
+                </button>
+              ) : (
+                <button key={it.id} className="sticker-card" title={it.name} aria-label={it.name} onClick={() => (onSticker(it.id), close())}>
+                  {it.kind === 'emoji' ? (
+                    <span className="sticker-card-emoji">{it.name}</span>
+                  ) : (
+                    <svg viewBox="0 0 100 100" width="64" height="64">
+                      {it.draw()}
+                    </svg>
+                  )}
+                </button>
+              ),
             )}
           </div>
+          {!shown.length && <div className="templates-empty">Nothing matches “{query}”</div>}
         </div>
       )}
     </MenuButton>
   );
 }
 
-/** A tiny drawing of a template: its elements as boxes in their colours. */
+/** A board thumbnail of a template: its elements drawn simply, on a dark card. */
 function TemplatePreview({ t }: { t: Template }) {
   const els = useMemo(() => t.build(), [t]);
+  const byId = new Map(els.map((e) => [e.id, e]));
   const boxes = els.filter((e) => e.type !== 'connector' && e.type !== 'group');
-  const b = boundsOf(boxes.map((e) => (e.type === 'mindmap' ? { x: e.x - 120, y: e.y - 60, w: 360, h: 160 } : e)));
+  const b = boundsOf(boxes.map((e) => (e.type === 'mindmap' ? { x: e.x - 40, y: e.y - 160, w: 520, h: 360 } : e)));
   if (!b) return <span className="template-preview" />;
+  const pad = Math.max(b.w, b.h) * 0.06;
+  const center = (e: SurfaceElement): [number, number] => [e.x + e.w / 2, e.y + e.h / 2];
   return (
-    <svg className="template-preview" viewBox={`${b.x - 10} ${b.y - 10} ${b.w + 20} ${b.h + 20}`} preserveAspectRatio="xMidYMid meet">
-      {boxes.map((e) =>
-        e.type === 'mindmap' ? (
-          <g key={e.id} fill="none" stroke="var(--c-blue)" strokeWidth="8">
-            <rect x={e.x - 40} y={e.y - 20} width="80" height="40" rx="20" fill="var(--f-blue)" />
-            <path d={`M${e.x + 40} ${e.y} C ${e.x + 100} ${e.y}, ${e.x + 100} ${e.y - 50}, ${e.x + 160} ${e.y - 50} M${e.x + 40} ${e.y} H ${e.x + 160}`} />
-            <path d={`M${e.x - 40} ${e.y} C ${e.x - 100} ${e.y}, ${e.x - 100} ${e.y + 50}, ${e.x - 160} ${e.y + 50}`} />
-          </g>
-        ) : (
-          <rect
-            key={e.id}
-            x={e.x}
-            y={e.y}
-            width={e.w}
-            height={e.h}
-            rx={e.type === 'shape' && e.shape === 'ellipse' ? Math.min(e.w, e.h) / 2 : 10}
-            fill={e.type === 'shape' ? e.fill : e.type === 'note' ? e.background : e.type === 'frame' ? e.background : 'var(--bg-hover)'}
-            stroke={e.type === 'shape' ? e.stroke : 'var(--border-strong)'}
-            strokeWidth="4"
-          />
-        ),
-      )}
+    <svg className="template-preview" viewBox={`${b.x - pad} ${b.y - pad} ${b.w + pad * 2} ${b.h + pad * 2}`} preserveAspectRatio="xMidYMid meet">
+      {els.map((e) => {
+        if (e.type === 'connector') {
+          const s = e.source.id ? byId.get(e.source.id) : undefined;
+          const d = e.target.id ? byId.get(e.target.id) : undefined;
+          if (!s || !d) return null;
+          const [x1, y1] = center(s);
+          const [x2, y2] = center(d);
+          const path = e.mode === 'elbow' ? `M${x1},${y1} H${(x1 + x2) / 2} V${y2} H${x2}` : e.mode === 'curve' ? `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}` : `M${x1},${y1} L${x2},${y2}`;
+          return <path key={e.id} d={path} fill="none" stroke={e.stroke === 'var(--c-ink)' ? '#d5d8dd' : e.stroke} strokeWidth={Math.max(3, b.w / 260)} />;
+        }
+        if (e.type === 'mindmap') {
+          const w = 4;
+          return (
+            <g key={e.id} fill="none" strokeWidth={w * 2}>
+              <rect x={e.x} y={e.y - 20} width="120" height="50" rx="12" fill="#fff" />
+              {[-120, 0, 120].map((dy, i) => (
+                <g key={dy} stroke={['#7b55d6', '#cc3f86', '#f0a63a'][i]}>
+                  <path d={`M${e.x + 120} ${e.y + 5} C ${e.x + 200} ${e.y + 5}, ${e.x + 200} ${e.y + 5 + dy}, ${e.x + 280} ${e.y + 5 + dy}`} />
+                  <rect x={e.x + 280} y={e.y - 15 + dy} width="110" height="40" rx="10" />
+                </g>
+              ))}
+            </g>
+          );
+        }
+        if (e.type === 'text') return <rect key={e.id} x={e.x} y={e.y + e.h * 0.3} width={e.w} height={e.h * 0.4} rx={e.h * 0.2} fill={e.color === 'var(--c-ink)' ? '#e8eaee' : e.color} />;
+        if (e.type === 'frame') return <rect key={e.id} x={e.x} y={e.y} width={e.w} height={e.h} rx="12" fill={e.background === 'var(--frame-bg)' ? '#2a2d33' : e.background} />;
+        if (e.type === 'note') return <rect key={e.id} x={e.x} y={e.y} width={e.w} height={e.h} rx="10" fill={e.background} />;
+        if (e.type !== 'shape') return null;
+        const fill = e.fill === 'transparent' ? 'none' : e.fill;
+        const stroke = e.fill === 'transparent' ? e.stroke : 'none';
+        const sw = e.fill === 'transparent' ? Math.max(4, e.strokeWidth * 2) : 0;
+        const rot = e.rotate ? `rotate(${e.rotate} ${e.x + e.w / 2} ${e.y + e.h / 2})` : undefined;
+        if (e.shape === 'ellipse') return <ellipse key={e.id} cx={e.x + e.w / 2} cy={e.y + e.h / 2} rx={e.w / 2} ry={e.h / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
+        if (e.shape === 'diamond' || e.shape === 'triangle') {
+          const pts = e.shape === 'diamond' ? `${e.x + e.w / 2},${e.y} ${e.x + e.w},${e.y + e.h / 2} ${e.x + e.w / 2},${e.y + e.h} ${e.x},${e.y + e.h / 2}` : `${e.x + e.w / 2},${e.y} ${e.x + e.w},${e.y + e.h} ${e.x},${e.y + e.h}`;
+          return <polygon key={e.id} points={pts} fill={fill} stroke={stroke} strokeWidth={sw} transform={rot} />;
+        }
+        return <rect key={e.id} x={e.x} y={e.y} width={e.w} height={e.h} rx={e.shape === 'rounded' ? Math.min(e.w, e.h) * 0.16 : 2} fill={fill} stroke={stroke} strokeWidth={sw} transform={rot} />;
+      })}
     </svg>
   );
 }

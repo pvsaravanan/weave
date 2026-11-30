@@ -132,6 +132,7 @@ export function MenuButton({
   label,
   tip,
   tipKey,
+  popoverClassName,
 }: {
   button: ReactNode;
   children: (close: () => void) => ReactNode;
@@ -143,6 +144,8 @@ export function MenuButton({
   /** a toolbar tooltip (see ToolTips) instead of the browser's own */
   tip?: string;
   tipKey?: string;
+  /** a class for the popover itself (its size and padding) */
+  popoverClassName?: string;
 }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const close = () => setRect(null);
@@ -160,7 +163,7 @@ export function MenuButton({
         {button}
       </button>
       {rect && (
-        <Popover anchor={rect} onClose={close} align={align}>
+        <Popover anchor={rect} onClose={close} align={align} className={popoverClassName}>
           {children(close)}
         </Popover>
       )}
