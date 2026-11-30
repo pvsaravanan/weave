@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router';
 import type { BrushElement, MindmapElement, SurfaceElement } from '@weave/model/types';
 
 vi.mock('idb-keyval', async () => (await import('@weave/test-utils/idbMock')).idbMock);
+const pickFile = vi.fn();
+vi.mock('../src/components/ui', async (orig) => ({ ...(await orig<typeof import('../src/components/ui')>()), pickFile: (...args: unknown[]) => pickFile(...args) }));
 const { useStore } = await import('@weave/store/store');
 const { Edgeless } = await import('../src/edgeless/Edgeless');
 const { TEMPLATES } = await import('../src/edgeless/templates');
@@ -119,5 +121,16 @@ describe('highlighter, stickers, templates', () => {
 
   it('every template builds elements', () => {
     for (const t of TEMPLATES) expect(t.build().length).toBeGreaterThan(0);
+  });
+
+  it('imports a FreeMind file as a mind map, from the mind map tool', async () => {
+    pickFile.mockResolvedValue({ name: 'trip.mm', text: async () => '<map><node TEXT="Trip"><node TEXT="Packing"/><node TEXT="Flights"/></node></map>' });
+    await key('m');
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.sub-toolbar button')].find((b) => b.textContent?.includes('Import'))!.click());
+    await act(async () => {});
+    const m = mapEl();
+    expect(m.root.text).toBe('Trip');
+    expect(m.root.children.map((c) => c.text)).toEqual(['Packing', 'Flights']);
+    expect(host.querySelectorAll('.mind-node').length).toBe(3);
   });
 });

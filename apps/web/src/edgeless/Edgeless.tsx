@@ -36,11 +36,11 @@ import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMov
 import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type Tool } from './Toolbars';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
-import { addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
+import { parseMindmapFile, addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
 import type { DbAttachment } from '@weave/model/types';
-import { PromptDialog, safeFilename, toast } from '../components/ui';
+import { PromptDialog, pickFile, safeFilename, toast } from '../components/ui';
 import { exportBoard, type ExportKind } from './exportBoard';
 import { filesToBlocks, normalizeUrl, titleFromUrl } from '../editor/ResourceBlocks';
 import { CanvasZoom } from '../editor/canvasZoom';
@@ -1298,6 +1298,28 @@ export function Edgeless({ docId }: { docId: string }) {
     setSelection(els.filter((x) => x.type !== 'connector').map((x) => x.id));
   };
 
+  /** Import a FreeMind (.mm) or OPML file as a mind map in the middle of the view. */
+  const importMindmap = async () => {
+    const f = await pickFile('.mm,.opml,.xml,application/xml,text/xml,text/x-opml');
+    if (!f) return;
+    const root = parseMindmapFile(await f.text());
+    if (!root) {
+      toast(`“${f.name}” isn’t a FreeMind or OPML mind map`);
+      return;
+    }
+    const [cx, cy] = viewCentre();
+    const draft: MindmapElement = { id: uid(), type: 'mindmap', x: 0, y: 0, w: 1, h: 1, root, style: 1, layout: root.children.length > 5 ? 'balance' : 'right' };
+    const b = mindmapBounds(draft);
+    draft.x = cx - b.w / 2 - b.x;
+    draft.y = cy - b.h / 2 - b.y;
+    historyBoundary(docId);
+    ops.add(draft);
+    setTool('select');
+    setSelection([draft.id]);
+    setMindFocus({ el: draft.id, node: root.id });
+    toast(`Imported “${f.name}”`);
+  };
+
   const insertSticker = (sticker: string) => {
     const [cx, cy] = viewCentre();
     const s = newSticker(sticker, cx, cy);
@@ -1673,6 +1695,7 @@ export function Edgeless({ docId }: { docId: string }) {
             setFramePreset={setFramePreset}
             onInsertTemplate={insertTemplate}
             onInsertSticker={insertSticker}
+            onImportMindmap={() => void importMindmap()}
           />
           <ZoomBar
             zoom={vp.zoom}

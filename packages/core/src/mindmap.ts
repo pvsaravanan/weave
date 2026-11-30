@@ -211,3 +211,52 @@ export function starterMindmap(): MindNode {
 export function flatten(root: MindNode): MindNode[] {
   return [root, ...root.children.flatMap(flatten)];
 }
+
+/* ---------- import ---------- */
+
+/**
+ * A mind map from a FreeMind (.mm) or OPML file. FreeMind nodes carry their text in TEXT (or a
+ * rich-content body); OPML outlines in `text` (or `title`). Returns null when the file is neither.
+ */
+export function parseMindmapFile(source: string): MindNode | null {
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(source, 'application/xml');
+  } catch {
+    return null;
+  }
+  if (doc.getElementsByTagName('parsererror').length) return null;
+  const clean = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const kids = (el: Element, tag: string) => [...el.children].filter((c) => c.tagName.toLowerCase() === tag);
+  const MAX_NODES = 2000;
+  let count = 0;
+
+  const fromFreemind = (el: Element): MindNode | null => {
+    if (++count > MAX_NODES) return null;
+    const rich = kids(el, 'richcontent').find((r) => (r.getAttribute('TYPE') ?? 'NODE').toUpperCase() === 'NODE');
+    const text = clean(el.getAttribute('TEXT')) || clean(rich?.textContent);
+    return { id: uid(), text, children: kids(el, 'node').map(fromFreemind).filter((n): n is MindNode => !!n), ...(el.getAttribute('FOLDED') === 'true' ? { collapsed: true } : {}) };
+  };
+  const fromOutline = (el: Element): MindNode | null => {
+    if (++count > MAX_NODES) return null;
+    const text = clean(el.getAttribute('text')) || clean(el.getAttribute('title'));
+    return { id: uid(), text, children: kids(el, 'outline').map(fromOutline).filter((n): n is MindNode => !!n) };
+  };
+
+  const root = doc.documentElement;
+  const name = root.tagName.toLowerCase();
+  if (name === 'map') {
+    const top = kids(root, 'node')[0];
+    return top ? fromFreemind(top) : null;
+  }
+  if (name === 'opml') {
+    const body = kids(root, 'body')[0];
+    const outlines = body ? kids(body, 'outline') : [];
+    if (!outlines.length) return null;
+    // one top outline is the centre; several hang off the document's title
+    if (outlines.length === 1) return fromOutline(outlines[0]);
+    const title = clean(kids(root, 'head')[0]?.getElementsByTagName('title')[0]?.textContent) || 'Outline';
+    return { id: uid(), text: title, children: outlines.map(fromOutline).filter((n): n is MindNode => !!n) };
+  }
+  return null;
+}

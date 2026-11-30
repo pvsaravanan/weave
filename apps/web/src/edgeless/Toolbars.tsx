@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  Upload,
   Download,
   FileDown,
   Image as ImageIcon,
@@ -125,6 +126,7 @@ export function MainToolbar({
   setFramePreset,
   onInsertTemplate,
   onInsertSticker,
+  onImportMindmap,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -140,6 +142,7 @@ export function MainToolbar({
   setFramePreset: (p: FramePreset) => void;
   onInsertTemplate: (t: Template) => void;
   onInsertSticker: (sticker: string) => void;
+  onImportMindmap: () => void;
 }) {
   return (
     <div className="edgeless-ui main-toolbar-wrap">
@@ -180,6 +183,15 @@ export function MainToolbar({
               <span className="swatch" style={{ background: c }} />
             </button>
           ))}
+        </div>
+      )}
+      {tool === 'mindmap' && (
+        <div className="sub-toolbar">
+          <span className="sub-hint">Click to place a mind map</span>
+          <span className="sep" />
+          <button className="text" title="Import a FreeMind (.mm) or OPML file" onClick={onImportMindmap}>
+            <Upload size={15} /> Import
+          </button>
         </div>
       )}
       {tool === 'frame' && (
