@@ -342,15 +342,21 @@ export const ShapeView = memo(function ShapeView({ docId, el, editing, onDoneEdi
           <path d={sketchPath(el)} fill="none" stroke={el.stroke} strokeWidth={Math.max(1, el.strokeWidth * 0.8)} strokeLinecap="round" strokeDasharray={dash} />
         )}
       </svg>
+      {/* the wrapper centres; the text itself is a one-line-tall box, so an empty shape's caret starts in the middle */}
       <div
-        ref={textRef}
         className={`shape-text${el.align && el.align !== 'center' ? ` align-${el.align}` : ''}`}
-        style={{ color: el.textColor, fontSize: el.fontSize, pointerEvents: editing ? 'auto' : 'none', ...textCss({ ...el, align: el.align ?? 'center' }) }}
-        contentEditable={editing}
-        suppressContentEditableWarning
-        onInput={(e) => elementOps(docId).patch(el.id, { text: (e.currentTarget as HTMLElement).innerText })}
-        {...handlers}
-      />
+        style={{ color: el.textColor, fontSize: el.fontSize, pointerEvents: 'none', ...textCss({ ...el, align: el.align ?? 'center' }) }}
+      >
+        <div
+          ref={textRef}
+          className="shape-text-edit"
+          style={{ pointerEvents: editing ? 'auto' : 'none' }}
+          contentEditable={editing}
+          suppressContentEditableWarning
+          onInput={(e) => elementOps(docId).patch(el.id, { text: (e.currentTarget as HTMLElement).innerText })}
+          {...handlers}
+        />
+      </div>
     </div>
   );
 });

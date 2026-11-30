@@ -3623,7 +3623,16 @@ tr:hover .row-tools,
   word-break: break-word;
   line-height: 1.3;
 }
-.shape-text[contenteditable='true'] {
+.shape-text-edit {
+  /* one line tall even when empty, as wide as its text (at least the caret) */
+  min-height: 1.3em;
+  min-width: 2px;
+  max-width: 100%;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.shape-text-edit[contenteditable='true'] {
   user-select: text;
   cursor: text;
 }

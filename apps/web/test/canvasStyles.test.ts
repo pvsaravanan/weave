@@ -65,4 +65,15 @@ describe('shape and text styles', () => {
     await act(async () => root.render(createElement(TextView, { docId: 'd', el: text, editing: false, onDoneEditing: () => {} })));
     expect(host.querySelector<HTMLElement>('.el-text')!.style.textAlign).toBe('right');
   });
+
+  it('typing goes into a one-line box inside the centring wrapper (so an empty shape’s caret starts centred)', async () => {
+    await act(async () => root.render(createElement(ShapeView, { docId: 'd', el: shape({ text: '' }), editing: true, onDoneEditing: () => {} })));
+    const wrap = host.querySelector<HTMLElement>('.shape-text')!;
+    const edit = wrap.querySelector<HTMLElement>('.shape-text-edit')!;
+    expect(wrap.getAttribute('contenteditable')).toBeNull();
+    expect(edit.getAttribute('contenteditable')).toBe('true');
+    expect(document.activeElement).toBe(edit);
+    // the styles live on the wrapper and are inherited
+    expect(wrap.style.fontSize).toBe('18px');
+  });
 });
