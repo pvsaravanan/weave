@@ -10,6 +10,9 @@ export interface Anchor {
   y: number;
 }
 
+/** Open popovers, in opening order: one opened from inside another is "inside" it, and Escape closes the top one only. */
+const openPopovers: HTMLElement[] = [];
+
 export function Popover({
   anchor,
   onClose,
@@ -42,15 +45,30 @@ export function Popover({
     setPos({ left: Math.max(8, left), top });
   }, [ax, ay, align, anchor]);
 
+  // the opening order is recorded once, when the popover opens
   useEffect(() => {
+    const me = ref.current;
+    if (!me) return;
+    openPopovers.push(me);
+    return () => {
+      const i = openPopovers.indexOf(me);
+      if (i >= 0) openPopovers.splice(i, 1);
+    };
+  }, []);
+
+  useEffect(() => {
+    const me = ref.current;
     const down = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      if (!me || me.contains(e.target as Node)) return;
+      // a popover opened from this one (a submenu) counts as part of it
+      const later = openPopovers.slice(openPopovers.indexOf(me) + 1);
+      if (later.some((p) => p.contains(e.target as Node))) return;
+      onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== 'Escape' || (me && openPopovers[openPopovers.length - 1] !== me)) return;
+      e.stopPropagation();
+      onClose();
     };
     const t = setTimeout(() => window.addEventListener('pointerdown', down, true), 0);
     window.addEventListener('keydown', key, true);

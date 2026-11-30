@@ -1255,6 +1255,7 @@ export function ElementToolbar({
             {() => (
               <div className="menu text-style-menu">
                 <div className="menu-title">Text</div>
+                {!(first as ShapeElement).text.trim() && <div className="text-style-hint">No text yet: double-click the shape to type, then style it here.</div>}
                 <div className="text-style-row">
                   <ColorButton label="Text color" value={(first as ShapeElement).textColor} colors={INK} onPick={(c) => patchAll({ textColor: c })} />
                   <select className="tb-select" value={(first as ShapeElement).fontSize} onChange={(e) => patchAll({ fontSize: Number(e.target.value) })} title="Font size">
