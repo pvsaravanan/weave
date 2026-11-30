@@ -7014,3 +7014,62 @@ input.frame-title.editing {
     width: 120px;
   }
 }
+
+/* ---------- toolbar tooltips and hover panels ---------- */
+.tool-tip {
+  position: fixed;
+  z-index: 3000;
+  transform: translate(-50%, calc(-100% - 12px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+  border-radius: 8px;
+  background: #0d0e10;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  animation: tool-tip-in 120ms ease-out;
+}
+.tool-tip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+.tool-tip kbd {
+  min-width: 22px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #3a3c41;
+  color: #fff;
+  font: 500 13px/1 var(--font-sans);
+  text-align: center;
+}
+.tool-tip:not(:has(kbd)) {
+  padding-right: 14px;
+}
+@keyframes tool-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 8px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-tip {
+    animation: none;
+  }
+}
+/* the hovered tray tool sits on the same grey panel as the one in use */
+.main-toolbar .tray-tool:hover {
+  background: var(--bg-hover);
+}

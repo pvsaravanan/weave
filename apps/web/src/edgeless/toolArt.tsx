@@ -57,15 +57,17 @@ export function MarkerArt({ color }: { color: string }) {
   );
 }
 
-/** A two-tone eraser. */
+/** An eraser: a soft cap over a striped sleeve (navy, white, blue). */
 export function EraserArt() {
   return (
     <svg {...box}>
-      <g transform="translate(24 0)">
-        <rect x="2" y="10" width="30" height="58" rx="7" fill="#f5c6d3" />
-        <rect x="2" y="30" width="30" height="38" rx="2" fill="#3f6fd8" />
-        <rect x="2" y="30" width="10" height="38" fill="rgba(255,255,255,0.22)" />
-        <rect x="2" y="10" width="30" height="58" rx="7" fill="none" stroke="rgba(15,15,30,0.12)" />
+      <g transform="translate(22 0)">
+        <rect x="2" y="8" width="34" height="26" rx="9" fill="#f2f3f5" stroke="rgba(15,15,30,0.1)" />
+        <rect x="2" y="26" width="34" height="44" rx="4" fill="#ffffff" />
+        <rect x="2" y="26" width="11" height="44" rx="2" fill="#1f2b45" />
+        <rect x="25" y="26" width="11" height="44" rx="2" fill="#3f86df" />
+        <rect x="2" y="26" width="34" height="44" rx="4" fill="none" stroke="rgba(15,15,30,0.14)" />
+        <path d="M5 30 H33" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
       </g>
     </svg>
   );

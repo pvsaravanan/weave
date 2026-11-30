@@ -108,13 +108,13 @@ describe('highlighter, stickers, templates', () => {
   });
 
   it('inserts a template and a sticker in the middle of the view', async () => {
-    await act(async () => host.querySelector<HTMLButtonElement>('[title="Templates and stickers"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Templates and stickers"]')!.click());
     const card = [...document.querySelectorAll<HTMLButtonElement>('.template-card')].find((c) => c.textContent?.includes('Kanban'))!;
     await act(async () => card.click());
     const frames = els().filter((e) => e.type === 'frame');
     expect(frames.map((f) => (f as Extract<SurfaceElement, { type: 'frame' }>).title)).toEqual(['To do', 'Doing', 'Done']);
     expect(els()[0].type).toBe('frame'); // frames go underneath
-    await act(async () => host.querySelector<HTMLButtonElement>('[title="Templates and stickers"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Templates and stickers"]')!.click());
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((t) => t.textContent === 'Stickers')!.click());
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Star"]')!.click());
     const s = els().find((e) => e.type === 'sticker')!;
@@ -139,7 +139,7 @@ describe('highlighter, stickers, templates', () => {
 });
 
 describe('the illustrated toolbar', () => {
-  const tray = (label: string) => host.querySelector<HTMLButtonElement>(`.tray-tool[aria-label^="${label}"], .tray-tool[title^="${label}"]`)!;
+  const tray = (label: string) => host.querySelector<HTMLButtonElement>(`.tray-tool[aria-label^="${label}"]`)!;
 
   it('picks tools from the tray, and a note can start as a heading', async () => {
     await act(async () => tray('Note').click());
@@ -167,7 +167,9 @@ describe('the illustrated toolbar', () => {
     expect(host.querySelector('.note-kinds [aria-label="Heading 4"]')!.textContent).toBe('H4');
     await act(async () => host.querySelector<HTMLButtonElement>('.note-menu [aria-label="Code block"]')!.click());
     await pointer(canvas(), 'pointerdown', 600, 300);
-    const code = els().filter((e) => e.type === 'note').at(-1) as Extract<SurfaceElement, { type: 'note' }>;
+    const code = els()
+      .filter((e) => e.type === 'note')
+      .at(-1) as Extract<SurfaceElement, { type: 'note' }>;
     expect(code.blocks[0]).toMatchObject({ type: 'code', language: 'plain' });
     await act(async () => tray('Pen').click());
     await act(async () => host.querySelector<HTMLButtonElement>('.pen-menu [aria-label="Highlighter"]')!.click());
@@ -177,7 +179,7 @@ describe('the illustrated toolbar', () => {
 
   it('links a doc as a card, and a video link as an embed', async () => {
     const other = useStore.getState().createDoc({ title: 'Roadmap' });
-    const openLink = () => act(async () => host.querySelector<HTMLButtonElement>('[title="Link a doc or a web page"]')!.click());
+    const openLink = () => act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Link a doc or a web page"]')!.click());
     await openLink();
     const docItem = [...document.querySelectorAll<HTMLButtonElement>('.link-picker .menu-item')].find((b) => b.textContent?.includes('Roadmap'))!;
     await act(async () => docItem.click());
@@ -206,5 +208,20 @@ describe('the illustrated toolbar', () => {
     await pointer(window, 'pointermove', 80, 40);
     await pointer(window, 'pointerup', 80, 40);
     expect(els().find((e) => e.type === 'brush')).toMatchObject({ width: 10, color: 'var(--c-purple)' });
+  });
+
+  it('shows a tooltip with the tool’s name and key above the hovered tool', async () => {
+    const eraser = tray('Eraser');
+    expect(eraser.hasAttribute('title')).toBe(false); // no second, native tooltip
+    await act(async () => void eraser.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })));
+    const tip = document.querySelector('.tool-tip')!;
+    expect(tip.textContent).toBe('EraserE');
+    expect(tip.querySelector('kbd')!.textContent).toBe('E');
+    await act(async () => void eraser.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })));
+    expect(document.querySelector('.tool-tip')).toBeNull();
+    // the select tool says Hand once it's switched to it
+    const select = host.querySelector<HTMLButtonElement>('.quick-tool[data-tip="Select"]')!;
+    await act(async () => select.click());
+    expect(host.querySelector('.quick-tool[data-tip="Hand"]')!.getAttribute('data-tip-key')).toBe('H');
   });
 });

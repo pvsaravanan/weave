@@ -75,7 +75,8 @@ import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
 import { MenuButton, MenuDivider, MenuItem } from '../components/ui';
 import { EraserArt, MarkerArt, MindArt, NoteArt, PencilArt, ShapesArt, TemplatesArt } from './toolArt';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { boundsOf } from '@weave/core/geometry';
 import { EMOJI_STICKERS, STICKERS, TEMPLATES, type Template } from './templates';
 import type { ExportKind } from './exportBoard';
@@ -153,8 +154,10 @@ export function MainToolbar({
   docId: string;
 }) {
   const penActive = tool === 'brush' || tool === 'highlighter';
+  const wrap = useRef<HTMLDivElement>(null);
   return (
-    <div className="edgeless-ui main-toolbar-wrap">
+    <div className="edgeless-ui main-toolbar-wrap" ref={wrap}>
+      <ToolTips scope={wrap} />
       {tool === 'note' && (
         <div className="sub-toolbar note-menu">
           <button title="Picture in a note" aria-label="Picture in a note" onClick={onNoteImage}>
@@ -223,7 +226,7 @@ export function MainToolbar({
       <div className="main-toolbar tray-toolbar">
         <div className="tb-quick">
           {QUICK.map((q) => (
-            <button key={q.tool} title={`${q.label} (${q.key})`} aria-label={q.label} className={`quick-tool${tool === q.tool || (q.tool === 'select' && tool === 'hand') ? ' active' : ''}`} onClick={() => setTool(q.tool === 'select' && tool === 'select' ? 'hand' : q.tool)}>
+            <button key={q.tool} data-tip={q.tool === 'select' && tool === 'hand' ? 'Hand' : q.tip} data-tip-key={q.tool === 'select' && tool === 'hand' ? 'H' : q.key} aria-label={q.label} className={`quick-tool${tool === q.tool || (q.tool === 'select' && tool === 'hand') ? ' active' : ''}`} onClick={() => setTool(q.tool === 'select' && tool === 'select' ? 'hand' : q.tool)}>
               {q.tool === 'select' && tool === 'hand' ? <Hand size={20} /> : <q.icon size={20} />}
               {q.more && <ChevronUp size={10} className="quick-more" aria-hidden />}
             </button>
@@ -232,19 +235,26 @@ export function MainToolbar({
         </div>
         <span className="tb-divider" />
         <div className="tb-tray">
-          <TrayTool label="Note (N)" active={tool === 'note'} onClick={() => setTool('note')}>
+          <TrayTool label="Note" keyHint="N" active={tool === 'note'} onClick={() => setTool('note')}>
             <NoteArt />
           </TrayTool>
-          <TrayTool label={tool === 'highlighter' ? 'Highlighter (⇧P)' : 'Pen (P)'} active={penActive} onClick={() => setTool(penActive ? tool : 'brush')}>
+          <TrayTool label={tool === 'highlighter' ? 'Highlighter' : 'Pen'} keyHint={tool === 'highlighter' ? '⇧P' : 'P'} active={penActive} onClick={() => setTool(penActive ? tool : 'brush')}>
             {tool === 'highlighter' ? <MarkerArt color={marker.color} /> : <PencilArt color={brush.color} />}
           </TrayTool>
-          <TrayTool label="Eraser (E)" active={tool === 'eraser'} onClick={() => setTool('eraser')}>
+          <TrayTool label="Eraser" keyHint="E" active={tool === 'eraser'} onClick={() => setTool('eraser')}>
             <EraserArt />
           </TrayTool>
-          <TrayTool label="Shapes (S)" active={tool === 'shape'} onClick={() => setTool('shape')}>
+          <TrayTool label="Shapes" keyHint="S" active={tool === 'shape'} onClick={() => setTool('shape')}>
             <ShapesArt />
           </TrayTool>
-          <MenuButton title="Mind map, text and pictures" className={`tray-tool${tool === 'mindmap' || tool === 'text' ? ' active' : ''}`} button={<MindArt />} align="end">
+          <MenuButton
+            label="Mind map, text and pictures"
+            tip="Mind map, text and pictures"
+            tipKey="M"
+            className={`tray-tool${tool === 'mindmap' || tool === 'text' ? ' active' : ''}`}
+            button={<MindArt />}
+            align="end"
+          >
             {(close) => (
               <div className="menu">
                 <MenuItem icon={Network} label="Mind map" hint="M" onClick={() => (setTool('mindmap'), close())} />
@@ -263,19 +273,79 @@ export function MainToolbar({
 }
 
 /** A tool in the illustrated tray: lifts on hover and while in use. */
-function TrayTool({ label, active, onClick, children, wide }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode; wide?: boolean }) {
+function TrayTool({
+  label,
+  keyHint,
+  active,
+  onClick,
+  children,
+  wide,
+}: {
+  label: string;
+  keyHint?: string;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
   return (
-    <button type="button" className={`tray-tool${active ? ' active' : ''}${wide ? ' wide' : ''}`} title={label} aria-label={label} aria-pressed={active} onClick={onClick}>
+    <button
+      type="button"
+      className={`tray-tool${active ? ' active' : ''}${wide ? ' wide' : ''}`}
+      aria-label={label}
+      data-tip={label}
+      data-tip-key={keyHint}
+      aria-pressed={active}
+      onClick={onClick}
+    >
       {children}
     </button>
   );
 }
 
-const QUICK: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>; label: string; key: string; more?: boolean }[] = [
-  { tool: 'select', icon: MousePointer2, label: 'Select · click again for Hand', key: 'V', more: true },
-  { tool: 'frame', icon: Frame, label: 'Frame', key: 'F', more: true },
-  { tool: 'connector', icon: Spline, label: 'Connector', key: 'C', more: true },
+const QUICK: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>; label: string; tip: string; key: string; more?: boolean }[] = [
+  { tool: 'select', icon: MousePointer2, label: 'Select · click again for Hand', tip: 'Select', key: 'V', more: true },
+  { tool: 'frame', icon: Frame, label: 'Frame', tip: 'Frame', key: 'F', more: true },
+  { tool: 'connector', icon: Spline, label: 'Connector', tip: 'Connector', key: 'C', more: true },
 ];
+
+/**
+ * Toolbar tooltips: the name and key of whatever [data-tip] the pointer is over, in a dark bubble
+ * above it (drawn outside the toolbar, so the tray's clipping doesn't cut it off).
+ */
+export function ToolTips({ scope }: { scope: React.RefObject<HTMLElement> }) {
+  const [tip, setTip] = useState<{ text: string; key?: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const root = scope.current;
+    if (!root) return;
+    const over = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>('[data-tip]');
+      if (!el || !root.contains(el)) return setTip(null);
+      const r = el.getBoundingClientRect();
+      setTip({ text: el.dataset.tip!, key: el.dataset.tipKey, x: r.left + r.width / 2, y: r.top });
+    };
+    const out = (e: PointerEvent) => {
+      if (!(e.relatedTarget as Element | null)?.closest?.('[data-tip]')) setTip(null);
+    };
+    const down = () => setTip(null);
+    root.addEventListener('pointerover', over);
+    root.addEventListener('pointerout', out);
+    root.addEventListener('pointerdown', down);
+    return () => {
+      root.removeEventListener('pointerover', over);
+      root.removeEventListener('pointerout', out);
+      root.removeEventListener('pointerdown', down);
+    };
+  }, [scope]);
+  if (!tip) return null;
+  return createPortal(
+    <div className="tool-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+      {tip.text}
+      {tip.key && <kbd>{tip.key}</kbd>}
+    </div>,
+    document.body,
+  );
+}
 
 export type NoteKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'code' | 'quote' | 'bulleted' | 'numbered' | 'todo';
 const NOTE_KINDS: { kind: NoteKind; label: string; icon?: React.ComponentType<{ size?: number | string }>; text?: string }[] = [
@@ -317,7 +387,7 @@ function LinkButton({ docId, onLink, className = 'quick-tool' }: { docId: string
     onLink(it.kind === 'url' ? { url: it.url } : { docId: it.id });
   };
   return (
-    <MenuButton title="Link a doc or a web page" className={className || undefined} button={<Link2 size={className ? 20 : 21} />} align="start">
+    <MenuButton label="Link a doc or a web page" tip="Link" className={className || undefined} button={<Link2 size={className ? 20 : 21} />} align="start">
       {(close) => (
         <div className="menu link-picker" onPointerDown={(e) => e.stopPropagation()}>
           <input
@@ -444,7 +514,7 @@ function TemplatesButton({
   const stickers = STICKERS.filter((s) => !query || s.name.toLowerCase().includes(query));
   const categories = [...new Set(templates.map((t) => t.category))];
   return (
-    <MenuButton title="Templates and stickers" className={className} button={button ?? <LayoutTemplate size={20} />} align="end">
+    <MenuButton label="Templates and stickers" tip="Templates and stickers" className={className} button={button ?? <LayoutTemplate size={20} />} align="end">
       {(close) => (
         <div className="menu templates-panel" onPointerDown={(e) => e.stopPropagation()}>
           <div className="templates-head">

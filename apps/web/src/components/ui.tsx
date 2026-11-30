@@ -111,12 +111,20 @@ export function MenuButton({
   align = 'start',
   className,
   title,
+  label,
+  tip,
+  tipKey,
 }: {
   button: ReactNode;
   children: (close: () => void) => ReactNode;
   align?: 'start' | 'end';
   className?: string;
   title?: string;
+  /** accessible name (when there's no visible text and no title) */
+  label?: string;
+  /** a toolbar tooltip (see ToolTips) instead of the browser's own */
+  tip?: string;
+  tipKey?: string;
 }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const close = () => setRect(null);
@@ -125,6 +133,9 @@ export function MenuButton({
       <button
         type="button"
         title={title}
+        aria-label={label}
+        data-tip={tip}
+        data-tip-key={tipKey}
         className={className ?? 'icon-btn'}
         onClick={(e) => setRect(rect ? null : e.currentTarget.getBoundingClientRect())}
       >
