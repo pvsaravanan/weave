@@ -144,10 +144,31 @@ describe('the illustrated toolbar', () => {
   it('picks tools from the tray, and a note can start as a heading', async () => {
     await act(async () => tray('Note').click());
     expect(tray('Note').classList.contains('active')).toBe(true);
-    await act(async () => host.querySelector<HTMLButtonElement>('.sub-toolbar [title="Heading 1"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.note-menu [aria-label="Heading 1"]')!.click());
     await pointer(canvas(), 'pointerdown', 300, 300);
     const note = els().find((e) => e.type === 'note') as Extract<SurfaceElement, { type: 'note' }>;
     expect(note.blocks[0].type).toBe('h1');
+    // the menu offers all six heading levels as text, code, quote and the three lists
+    await act(async () => tray('Note').click());
+    expect([...host.querySelectorAll('.note-kinds button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Text',
+      'Heading 1',
+      'Heading 2',
+      'Heading 3',
+      'Heading 4',
+      'Heading 5',
+      'Heading 6',
+      'Code block',
+      'Quote',
+      'Bulleted list',
+      'Numbered list',
+      'To-do list',
+    ]);
+    expect(host.querySelector('.note-kinds [aria-label="Heading 4"]')!.textContent).toBe('H4');
+    await act(async () => host.querySelector<HTMLButtonElement>('.note-menu [aria-label="Code block"]')!.click());
+    await pointer(canvas(), 'pointerdown', 600, 300);
+    const code = els().filter((e) => e.type === 'note').at(-1) as Extract<SurfaceElement, { type: 'note' }>;
+    expect(code.blocks[0]).toMatchObject({ type: 'code', language: 'plain' });
     await act(async () => tray('Pen').click());
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.pen-switch button')].find((b) => b.textContent?.includes('Highlighter'))!.click());
     expect(tray('Highlighter').classList.contains('active')).toBe(true);

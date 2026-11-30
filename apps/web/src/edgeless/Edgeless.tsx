@@ -502,7 +502,8 @@ export function Edgeless({ docId }: { docId: string }) {
         }
       }
     } else if (tool === 'note') {
-      const note = newNote([newBlock(noteKind)], { x: p[0] - 180, y: p[1] - 24, w: 360, h: 60, inPage: false, background: 'var(--note-yellow)' });
+      const first = noteKind === 'code' ? newBlock('code', '', { language: 'plain' }) : newBlock(noteKind);
+      const note = newNote([first], { x: p[0] - 180, y: p[1] - 24, w: 360, h: 60, inPage: false, background: 'var(--note-yellow)' });
       ops.add(note);
       setTool('select');
       setSelection([note.id]);
@@ -1339,6 +1340,18 @@ export function Edgeless({ docId }: { docId: string }) {
     setTool('select');
   };
 
+  /** The note menu's Picture / Attachment: a note holding the file, in the middle of the view. */
+  const fileInNote = async (accept: string) => {
+    const f = await pickFile(accept);
+    if (!f) return;
+    const blocks = await filesToBlocks([f]);
+    if (!blocks.length) return;
+    const [cx, cy] = viewCentre();
+    historyBoundary(docId);
+    addNote(blocks, cx, cy, blocks.some((b) => b.view === 'preview' || b.type === 'image') ? 520 : 420);
+    setTool('select');
+  };
+
   const pickImage = async () => {
     const f = await pickFile('image/*');
     if (!f) return;
@@ -1727,6 +1740,8 @@ export function Edgeless({ docId }: { docId: string }) {
             setNoteKind={setNoteKind}
             onImage={() => void pickImage()}
             onLink={insertLink}
+            onNoteImage={() => void fileInNote('image/*')}
+            onNoteFile={() => void fileInNote('')}
             docId={docId}
           />
           <ZoomBar

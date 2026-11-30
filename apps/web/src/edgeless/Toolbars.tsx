@@ -14,14 +14,13 @@ import {
   Ungroup,
   ChevronUp,
   Globe,
-  Heading1,
-  Heading2,
-  Heading3,
   List,
   ListOrdered as ListOrderedIcon,
-  CheckSquare,
-  TextQuote,
-  Pilcrow,
+  SquareCheck,
+  SquareCode,
+  Quote,
+  ImagePlus,
+  Paperclip,
   Link2,
   Upload,
   Download,
@@ -128,6 +127,8 @@ export function MainToolbar({
   setNoteKind,
   onImage,
   onLink,
+  onNoteImage,
+  onNoteFile,
   docId,
 }: {
   tool: Tool;
@@ -149,18 +150,30 @@ export function MainToolbar({
   setNoteKind: (k: NoteKind) => void;
   onImage: () => void;
   onLink: (target: { docId: string } | { url: string }) => void;
+  onNoteImage: () => void;
+  onNoteFile: () => void;
   docId: string;
 }) {
   const penActive = tool === 'brush' || tool === 'highlighter';
   return (
     <div className="edgeless-ui main-toolbar-wrap">
       {tool === 'note' && (
-        <div className="sub-toolbar" role="radiogroup" aria-label="New note starts as">
-          {NOTE_KINDS.map((k) => (
-            <button key={k.kind} role="radio" aria-checked={noteKind === k.kind} title={k.label} className={noteKind === k.kind ? 'active' : ''} onClick={() => setNoteKind(k.kind)}>
-              <k.icon size={18} />
-            </button>
-          ))}
+        <div className="sub-toolbar note-menu">
+          <button title="Picture in a note" aria-label="Picture in a note" onClick={onNoteImage}>
+            <ImagePlus size={21} />
+          </button>
+          <LinkButton docId={docId} onLink={onLink} className="" />
+          <button title="Attachment in a note" aria-label="Attachment in a note" onClick={onNoteFile}>
+            <Paperclip size={21} />
+          </button>
+          <span className="sep" />
+          <div className="note-kinds" role="radiogroup" aria-label="New note starts as">
+            {NOTE_KINDS.map((k) => (
+              <button key={k.kind} role="radio" aria-checked={noteKind === k.kind} title={k.label} aria-label={k.label} className={noteKind === k.kind ? 'active' : ''} onClick={() => setNoteKind(k.kind)}>
+                {k.text ? <span className="note-kind-text">{k.text}</span> : k.icon && <k.icon size={21} />}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {penActive && (
@@ -299,20 +312,24 @@ const QUICK: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>
   { tool: 'connector', icon: Spline, label: 'Connector', key: 'C', more: true },
 ];
 
-export type NoteKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bulleted' | 'numbered' | 'todo' | 'quote';
-const NOTE_KINDS: { kind: NoteKind; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
-  { kind: 'paragraph', label: 'Text', icon: Pilcrow },
-  { kind: 'h1', label: 'Heading 1', icon: Heading1 },
-  { kind: 'h2', label: 'Heading 2', icon: Heading2 },
-  { kind: 'h3', label: 'Heading 3', icon: Heading3 },
+export type NoteKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'code' | 'quote' | 'bulleted' | 'numbered' | 'todo';
+const NOTE_KINDS: { kind: NoteKind; label: string; icon?: React.ComponentType<{ size?: number | string }>; text?: string }[] = [
+  { kind: 'paragraph', label: 'Text', icon: Type },
+  { kind: 'h1', label: 'Heading 1', text: 'H1' },
+  { kind: 'h2', label: 'Heading 2', text: 'H2' },
+  { kind: 'h3', label: 'Heading 3', text: 'H3' },
+  { kind: 'h4', label: 'Heading 4', text: 'H4' },
+  { kind: 'h5', label: 'Heading 5', text: 'H5' },
+  { kind: 'h6', label: 'Heading 6', text: 'H6' },
+  { kind: 'code', label: 'Code block', icon: SquareCode },
+  { kind: 'quote', label: 'Quote', icon: Quote },
   { kind: 'bulleted', label: 'Bulleted list', icon: List },
   { kind: 'numbered', label: 'Numbered list', icon: ListOrderedIcon },
-  { kind: 'todo', label: 'To-do list', icon: CheckSquare },
-  { kind: 'quote', label: 'Quote', icon: TextQuote },
+  { kind: 'todo', label: 'To-do list', icon: SquareCheck },
 ];
 
 /** Link: search the workspace's docs, or paste a web address. */
-function LinkButton({ docId, onLink }: { docId: string; onLink: (target: { docId: string } | { url: string }) => void }) {
+function LinkButton({ docId, onLink, className = 'quick-tool' }: { docId: string; onLink: (target: { docId: string } | { url: string }) => void; className?: string }) {
   const docs = useStore((s) => s.docs);
   const workspaceId = useStore((s) => s.docs[docId]?.workspaceId);
   const [q, setQ] = useState('');
@@ -335,7 +352,7 @@ function LinkButton({ docId, onLink }: { docId: string; onLink: (target: { docId
     onLink(it.kind === 'url' ? { url: it.url } : { docId: it.id });
   };
   return (
-    <MenuButton title="Link a doc or a web page" className="quick-tool" button={<Link2 size={20} />} align="start">
+    <MenuButton title="Link a doc or a web page" className={className || undefined} button={<Link2 size={className ? 20 : 21} />} align="start">
       {(close) => (
         <div className="menu link-picker" onPointerDown={(e) => e.stopPropagation()}>
           <input
