@@ -21,11 +21,12 @@ import {
 } from './caret';
 import { useEditorUI } from './ui';
 import { opensMenu } from './mention';
-import { animateReorder } from './reorderMotion';
+import { BLOCK_MIME, endBlockDrag, startBlockDrag } from './blockDrag';
+import { clearBlockSelection, extendBlockSelection, isMoveKey, moveBlocksBy, selectBlocks, toggleBlockSelection, useIsBlockSelected } from './blockSelection';
 import { pickImage, turnInto, TURN_INTO, type CommandCtx } from './commands';
 import { sanitizeInline, sanitizeStoredHtml, safeUrl, htmlToText } from '@weave/core/html';
 import { htmlToBlocks, mdToBlocks } from '@weave/core/markdown';
-import { MenuDivider, MenuItem, Popover } from '../components/ui';
+import { Popover } from '../components/ui';
 import { DatabaseBlock } from './DatabaseBlock';
 import { databaseFromGrid } from '@weave/core/database';
 import { BookmarkBlock, FileBlock, filesToBlocks } from './ResourceBlocks';
@@ -34,6 +35,7 @@ import { DocIcon } from '../components/DocIcon';
 import { EquationBlock, editInlineMath, renderInlineMath } from './MathBlocks';
 import { LanguagePicker } from './LanguagePicker';
 import { EmbedBlock } from './EmbedBlock';
+import { useOpenDoc } from '../pages/SplitView';
 import { editFootnote, markFootnotes } from './Footnotes';
 import { renderDiagram, type DiagramResult } from '../lib/mermaid';
 
@@ -68,6 +70,7 @@ interface RichTextProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onCh
 export function RichText({ html, onChange, placeholder, readOnly, elRef, className = '', ...rest }: RichTextProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
+  const openDoc = useOpenDoc();
   useLayoutEffect(() => {
     const el = ref.current!;
     const safe = sanitizeStoredHtml(html);
@@ -101,7 +104,8 @@ export function RichText({ html, onChange, placeholder, readOnly, elRef, classNa
         const refEl = t.closest<HTMLElement>('.doc-ref');
         if (refEl?.dataset.docId) {
           e.preventDefault();
-          navigate(`/doc/${refEl.dataset.docId}`);
+          // ⌥-click opens it beside this doc
+          if (!openDoc(refEl.dataset.docId, e)) navigate(`/doc/${refEl.dataset.docId}`);
           return;
         }
         const math = t.closest<HTMLElement>('.inline-math');
@@ -196,79 +200,124 @@ const BLOCK_SHORTCUTS: [RegExp, Block['type'], Partial<Block>?][] = [
 
 /* ---------- Block menu (drag handle click) ---------- */
 
+/** A row of the block menu: an icon tile, the label, and a shortcut chip or a ✓. */
+function MenuRow({
+  icon: Icon,
+  label,
+  hint,
+  checked,
+  danger,
+  onClick,
+}: {
+  icon: React.ComponentType<{ size?: number | string }>;
+  label: string;
+  hint?: string;
+  checked?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      aria-checked={checked}
+      className={`inline-menu-item${checked ? ' current' : ''}${danger ? ' danger' : ''}`}
+      onClick={onClick}
+    >
+      <span className="inline-menu-icon">
+        <Icon size={16} />
+      </span>
+      <span className="inline-menu-label">{label}</span>
+      {hint && <kbd className="inline-menu-hint">{hint}</kbd>}
+      {checked && <Check size={15} className="block-menu-check" aria-hidden />}
+    </button>
+  );
+}
+
 function BlockMenu({ ctx, anchor, onClose, block }: { ctx: CommandCtx; anchor: DOMRect; onClose: () => void; block: Block }) {
   const ops = blockOps(ctx.docId, ctx.noteId);
-  if (block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark' || block.type === 'embed' || block.type === 'equation') {
-    return (
-      <Popover anchor={anchor} onClose={onClose} className="menu">
-        {block.type === 'table' && (
-          <MenuItem
-            icon={DatabaseIcon}
-            label="Convert to database"
-            onClick={() => {
-              const grid = (block.rows ?? []).map((r) => r.map(htmlToText));
-              ops.update(ctx.blockId, { type: 'database', rows: undefined, db: databaseFromGrid(grid) });
-              onClose();
-            }}
-          />
-        )}
-        <MenuItem icon={ArrowUp} label="Move up" onClick={() => (onClose(), animateReorder(ctx.blockId, () => ops.move(ctx.blockId, -1)))} />
-        <MenuItem icon={ArrowDown} label="Move down" onClick={() => (onClose(), animateReorder(ctx.blockId, () => ops.move(ctx.blockId, 1)))} />
-        <MenuItem icon={Copy} label="Duplicate" onClick={() => (ops.duplicate(ctx.blockId), onClose())} />
-        <MenuItem icon={Trash2} label="Delete" danger onClick={() => (ops.remove(ctx.blockId), onClose())} />
-      </Popover>
-    );
-  }
+  // children move with the block, as with ⌘⇧↑/↓
+  const move = (dir: -1 | 1) => (onClose(), moveBlocksBy(ctx.docId, ctx.noteId, [ctx.blockId], dir, true));
+  const actions = (
+    <>
+      <div className="inline-menu-group">Actions</div>
+      <MenuRow icon={ArrowUp} label="Move up" hint="⌘⇧↑" onClick={() => move(-1)} />
+      <MenuRow icon={ArrowDown} label="Move down" hint="⌘⇧↓" onClick={() => move(1)} />
+      <MenuRow icon={Copy} label="Duplicate" onClick={() => (ops.duplicate(ctx.blockId), onClose())} />
+      <MenuRow icon={Trash2} label="Delete" danger onClick={() => (ops.remove(ctx.blockId), onClose())} />
+    </>
+  );
+  const rich = !(block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark' || block.type === 'embed' || block.type === 'equation');
   return (
-    <Popover anchor={anchor} onClose={onClose} className="menu">
-      <div className="menu-title">Turn into</div>
-      {TURN_INTO.map((t) => (
-        <MenuItem
-          key={t.type}
-          icon={t.icon}
-          label={t.label}
-          onClick={() => {
-            turnInto(ctx, t.type);
-            onClose();
-          }}
-        />
-      ))}
-      <MenuDivider />
-      {block.type === 'callout' && (
-        <>
-          <div className="menu-title">Background</div>
-          <div className="callout-swatches">
-            {[undefined, ...CALLOUT_COLORS].map((c) => (
-              <button
-                key={c ?? 'default'}
-                className={`callout-swatch callout-${c ?? 'default'}${block.color === c ? ' active' : ''}`}
-                title={c ? c[0].toUpperCase() + c.slice(1) : 'Default'}
-                aria-label={`Background: ${c ?? 'default'}`}
-                onClick={() => (ops.update(ctx.blockId, { color: c }), onClose())}
+    <Popover anchor={anchor} onClose={onClose} className="inline-menu block-menu">
+      <div className="inline-menu-list" role="menu" aria-label="Block">
+        {block.type === 'table' && (
+          <>
+            <div className="inline-menu-group">Convert</div>
+            <MenuRow
+              icon={DatabaseIcon}
+              label="Convert to database"
+              onClick={() => {
+                const grid = (block.rows ?? []).map((r) => r.map(htmlToText));
+                ops.update(ctx.blockId, { type: 'database', rows: undefined, db: databaseFromGrid(grid) });
+                onClose();
+              }}
+            />
+          </>
+        )}
+        {rich && (
+          <>
+            <div className="inline-menu-group">Turn into</div>
+            {TURN_INTO.map((t) => (
+              <MenuRow
+                key={t.type}
+                icon={t.icon}
+                label={t.label}
+                checked={t.type === block.type}
+                onClick={() => {
+                  if (t.type !== block.type) turnInto(ctx, t.type);
+                  onClose();
+                }}
               />
             ))}
-          </div>
-          <MenuDivider />
-        </>
-      )}
-      {block.type === 'quote' &&
-        (block.caption === undefined ? (
-          <MenuItem
-            icon={Quote}
-            label="Add attribution"
-            onClick={() => {
-              onClose();
-              ops.update(ctx.blockId, { caption: '' });
-              requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-block-id="${ctx.blockId}"] .quote-cite`)?.focus());
-            }}
-          />
-        ) : (
-          <MenuItem icon={X} label="Remove attribution" onClick={() => (ops.update(ctx.blockId, { caption: undefined }), onClose())} />
-        ))}
-      <MenuItem icon={ArrowUp} label="Move up" onClick={() => (onClose(), animateReorder(ctx.blockId, () => ops.move(ctx.blockId, -1)))} />
-      <MenuItem icon={ArrowDown} label="Move down" onClick={() => (onClose(), animateReorder(ctx.blockId, () => ops.move(ctx.blockId, 1)))} />
-      <MenuItem icon={Copy} label="Duplicate" onClick={() => (ops.duplicate(ctx.blockId), onClose())} />
-      <MenuItem icon={Trash2} label="Delete" danger onClick={() => (ops.remove(ctx.blockId), onClose())} />
+          </>
+        )}
+        {block.type === 'callout' && (
+          <>
+            <div className="inline-menu-group">Background</div>
+            <div className="callout-swatches">
+              {[undefined, ...CALLOUT_COLORS].map((c) => (
+                <button
+                  key={c ?? 'default'}
+                  className={`callout-swatch callout-${c ?? 'default'}${block.color === c ? ' active' : ''}`}
+                  title={c ? c[0].toUpperCase() + c.slice(1) : 'Default'}
+                  aria-label={`Background: ${c ?? 'default'}`}
+                  onClick={() => (ops.update(ctx.blockId, { color: c }), onClose())}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        {block.type === 'quote' && (
+          <>
+            <div className="inline-menu-group">Quote</div>
+            {block.caption === undefined ? (
+              <MenuRow
+                icon={Quote}
+                label="Add attribution"
+                onClick={() => {
+                  onClose();
+                  ops.update(ctx.blockId, { caption: '' });
+                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-block-id="${ctx.blockId}"] .quote-cite`)?.focus());
+                }}
+              />
+            ) : (
+              <MenuRow icon={X} label="Remove attribution" onClick={() => (ops.update(ctx.blockId, { caption: undefined }), onClose())} />
+            )}
+          </>
+        )}
+        {actions}
+      </div>
     </Popover>
   );
 }
@@ -279,6 +328,7 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
   const { block, docId, noteId, readOnly } = props;
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [drop, setDrop] = useState<'top' | 'bottom' | null>(null);
+  const selected = useIsBlockSelected(noteId, block.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const ctx: CommandCtx = {
     docId,
@@ -326,16 +376,16 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
   return (
     <div
       ref={rootRef}
-      className={`block block-${block.type}${drop ? ` drop-${drop}` : ''}`}
+      className={`block block-${block.type}${drop ? ` drop-${drop}` : ''}${selected ? ' block-selected' : ''}`}
       data-block-id={block.id}
       style={{ paddingLeft: (block.indent ?? 0) * 26 }}
       onDragOver={(e) => {
-        if (readOnly || !(e.dataTransfer.types.includes('weave/block') || e.dataTransfer.types.includes('Files'))) return;
+        // moving blocks is handled by the note around them (see blockDrag); here only files land
+        if (readOnly || e.dataTransfer.types.includes(BLOCK_MIME) || !e.dataTransfer.types.includes('Files')) return;
         // React bubbles events out of portals (record sheets, dialogs); only drops on the block itself count
         if (!e.currentTarget.contains(e.target as Node)) return;
-        const isFiles = !e.dataTransfer.types.includes('weave/block');
         // a file drop an inner element (an empty file block, record attachments…) already took
-        if (isFiles && e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
         e.preventDefault();
         const r = e.currentTarget.getBoundingClientRect();
         setDrop(e.clientY < r.top + r.height / 2 ? 'top' : 'bottom');
@@ -346,7 +396,7 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
         setDrop(null);
         if (!e.currentTarget.contains(e.target as Node)) return setDrop(null);
         const dropped = Array.from(e.dataTransfer.files ?? []);
-        if (!readOnly && dropped.length && !e.dataTransfer.types.includes('weave/block')) {
+        if (!readOnly && dropped.length && !e.dataTransfer.types.includes(BLOCK_MIME)) {
           if (e.defaultPrevented) return;
           // files from the computer: images become image blocks, anything else a file block (PDFs preview inline)
           e.preventDefault();
@@ -363,36 +413,6 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
           });
           return;
         }
-        const raw = e.dataTransfer.getData('weave/block');
-        if (!raw) return;
-        e.preventDefault();
-        const src = JSON.parse(raw) as { docId: string; noteId: string; blockId: string };
-        if (src.blockId === block.id) return;
-        const ops = blockOps(docId, noteId);
-        animateReorder(src.blockId, () => {
-        if (src.docId === docId && src.noteId === noteId) {
-          if (where === 'top') ops.moveTo(src.blockId, block.id);
-          else {
-            const n = useStore.getState().docs[docId].elements.find((x) => x.id === noteId);
-            const blocks = n?.type === 'note' ? n.blocks : [];
-            const i = blocks.findIndex((b) => b.id === block.id);
-            ops.moveTo(src.blockId, blocks[i + 1]?.id === src.blockId ? blocks[i + 2]?.id ?? null : blocks[i + 1]?.id ?? null);
-          }
-        } else if (src.docId === docId) {
-          // move across notes of the same doc
-          useStore.getState().updateDoc(docId, (d) => {
-            const from = d.elements.find((x) => x.id === src.noteId);
-            const to = d.elements.find((x) => x.id === noteId);
-            if (from?.type !== 'note' || to?.type !== 'note') return;
-            const i = from.blocks.findIndex((b) => b.id === src.blockId);
-            if (i < 0) return;
-            const [b] = from.blocks.splice(i, 1);
-            if (!from.blocks.length) from.blocks.push(newBlock());
-            const j = to.blocks.findIndex((x) => x.id === block.id);
-            to.blocks.splice(where === 'top' ? j : j + 1, 0, b);
-          });
-        }
-        });
       }}
     >
       {!readOnly && (
@@ -401,22 +421,15 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
             className="drag-handle"
             draggable
             title="Drag to move · click for menu"
-            onDragStart={(e) => {
-              e.dataTransfer.setData('weave/block', JSON.stringify({ docId, noteId, blockId: block.id }));
-              e.dataTransfer.effectAllowed = 'move';
-              const r = rootRef.current;
-              if (r) {
-                e.dataTransfer.setDragImage(r, 0, 10);
-                // dim it after the drag image is captured, so the image stays solid
-                requestAnimationFrame(() => r.classList.add('dragging'));
-              }
-              document.body.classList.add('block-dragging');
+            onDragStart={(e) => startBlockDrag(e, docId, noteId, block.id)}
+            onDragEnd={endBlockDrag}
+            onClick={(e) => {
+              // Shift-click selects a run of blocks, ⌘-click adds or removes one; a plain click opens the menu
+              if (e.shiftKey) return extendBlockSelection(docId, noteId, block.id);
+              if (e.metaKey || e.ctrlKey) return toggleBlockSelection(docId, noteId, block.id);
+              clearBlockSelection();
+              setMenu(e.currentTarget.getBoundingClientRect());
             }}
-            onDragEnd={() => {
-              rootRef.current?.classList.remove('dragging');
-              document.body.classList.remove('block-dragging');
-            }}
-            onClick={(e) => setMenu(e.currentTarget.getBoundingClientRect())}
           >
             <GripVertical size={14} />
           </button>
@@ -456,6 +469,17 @@ function TextBlock({ docId, noteId, block, number, readOnly }: BlockProps) {
     const ui = useEditorUI.getState();
     if (ui.menu && ui.menu.blockId === block.id && ui.menuKey?.(e)) {
       e.preventDefault();
+      return;
+    }
+    if (isMoveKey(e)) {
+      e.preventDefault();
+      const at = caretOffset(el);
+      if (moveBlocksBy(docId, noteId, [block.id], e.key === 'ArrowUp' ? -1 : 1)) requestAnimationFrame(() => (el.focus(), setCaret(el, at)));
+      return;
+    }
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      selectBlocks(docId, noteId, [block.id]);
       return;
     }
     const mod = e.metaKey || e.ctrlKey;
@@ -1270,6 +1294,7 @@ function TableBlock({ docId, noteId, block, readOnly }: BlockProps) {
 
 function LinkedBlock({ block }: BlockProps) {
   const navigate = useNavigate();
+  const openDoc = useOpenDoc();
   const doc = useStore((s) => (block.docId ? s.docs[block.docId] : undefined));
   const snippet = doc
     ? doc.elements
@@ -1284,7 +1309,7 @@ function LinkedBlock({ block }: BlockProps) {
       className={`linked-card${doc?.trashed || !doc ? ' missing' : ''}`}
       contentEditable={false}
       tabIndex={0}
-      onClick={() => doc && navigate(`/doc/${doc.id}`)}
+      onClick={(e) => doc && !openDoc(doc.id, e) && navigate(`/doc/${doc.id}`)}
     >
       {doc ? <DocIcon doc={doc} size={18} /> : <FileText size={18} />}
       <div>

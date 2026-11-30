@@ -21,6 +21,8 @@ import {
   LayoutTemplate,
 } from 'lucide-react';
 import { DocIcon } from './DocIcon';
+import { useOpenDoc } from '../pages/SplitView';
+import { canCopyToDoc, copyDraggedToDoc, hideDropLine } from '../editor/blockDrag';
 import { WEAVE_MARK_PATH, WEAVE_WORDMARK_PATH, WEAVE_WORDMARK_WIDTH } from './logoPath';
 import { useStore, newBlock } from '@weave/store/store';
 import { databaseFromGrid } from '@weave/core/database';
@@ -79,6 +81,7 @@ export type SettingsTab = 'appearance' | 'workspace' | 'shortcuts';
 export function Sidebar({ onSearch, onSettings }: { onSearch: () => void; onSettings: (tab?: SettingsTab) => void }) {
   const navigate = useNavigate();
   const newDoc = useNewDoc();
+  const openDoc = useOpenDoc();
   const workspaces = useStore((s) => s.workspaces);
   const currentId = useStore((s) => s.currentWorkspaceId);
   const collections = useStore((s) => s.collections);
@@ -97,7 +100,29 @@ export function Sidebar({ onSearch, onSettings }: { onSearch: () => void; onSett
   const [dialog, setDialog] = useState<null | { kind: 'new-ws' } | { kind: 'new-col' } | { kind: 'rename-col'; id: string; name: string } | { kind: 'delete-col'; id: string; name: string }>(null);
 
   const docLink = (d: (typeof docs)[number]) => (
-    <NavLink key={d.id} to={`/doc/${d.id}`} className="nav-item sub">
+    <NavLink
+      key={d.id}
+      to={`/doc/${d.id}`}
+      className="nav-item sub"
+      onClick={(e) => openDoc(d.id, e)}
+      data-doc-drop=""
+      // dropping blocks dragged from another doc copies them to the end of this one
+      onDragOver={(e) => {
+        if (!canCopyToDoc(d.id)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        hideDropLine();
+        e.currentTarget.classList.add('drop-into');
+      }}
+      onDragLeave={(e) => e.currentTarget.classList.remove('drop-into')}
+      onDrop={(e) => {
+        e.currentTarget.classList.remove('drop-into');
+        if (!canCopyToDoc(d.id)) return;
+        e.preventDefault();
+        const n = copyDraggedToDoc(d.id);
+        if (n) toast(`Copied ${n} block${n === 1 ? '' : 's'} to “${d.title || 'Untitled'}”`);
+      }}
+    >
       <DocIcon doc={d} size={16} />
       <span className="truncate">{d.title || 'Untitled'}</span>
     </NavLink>

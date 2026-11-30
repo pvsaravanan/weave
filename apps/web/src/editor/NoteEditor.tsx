@@ -4,6 +4,7 @@ import { useStore, newBlock } from '@weave/store/store';
 import { blockOps } from '@weave/store/ops';
 import { BlockView } from './Block';
 import { focusBlock } from './caret';
+import { blockDragOver, blockDrop } from './blockDrag';
 
 export function NoteEditor({ docId, noteId, readOnly }: { docId: string; noteId: string; readOnly?: boolean }) {
   const blocks = useStore(
@@ -30,7 +31,12 @@ export function NoteEditor({ docId, noteId, readOnly }: { docId: string; noteId:
   if (!blocks) return null;
 
   return (
-    <div className="note-editor" data-note-id={noteId}>
+    <div
+      className="note-editor"
+      data-note-id={noteId}
+      onDragOver={readOnly ? undefined : (e) => void blockDragOver(e, docId, noteId)}
+      onDrop={readOnly ? undefined : (e) => void blockDrop(e, docId, noteId)}
+    >
       {blocks.map((b, i) => (
         <BlockView key={b.id} docId={docId} noteId={noteId} block={b} number={numbers[i]} readOnly={readOnly} />
       ))}

@@ -1826,8 +1826,15 @@ mark {
   position: absolute;
   left: -28px;
   top: 3px;
+  bottom: 1px;
+  display: flex;
+  flex-direction: column;
   opacity: 0;
   transition: opacity 0.1s;
+  pointer-events: none;
+}
+.block-gutter > * {
+  pointer-events: auto;
 }
 .block:hover > .block-gutter {
   opacity: 1;
@@ -1836,11 +1843,23 @@ mark {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 22px;
   height: 24px;
+  min-height: 24px;
   border-radius: 4px;
   color: var(--text-3);
   cursor: var(--cursor-grab);
+  transition: height 0.12s cubic-bezier(0.23, 1, 0.32, 1), background 0.1s;
+}
+.drag-handle:hover,
+.block-dragging .block.dragging > .block-gutter .drag-handle {
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-handle {
+    transition: background 0.1s;
+  }
 }
 .drag-handle:hover {
   background: var(--bg-hover);
@@ -2390,15 +2409,111 @@ mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-hover);
+  background: var(--bg);
   color: var(--text-2);
 }
-.file-icon[data-kind='pdf'] {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+
+/* a file: a small page with a folded corner and its extension on a coloured label */
+.file-badge {
+  --w: 30px;
+  --h: 36px;
+  --fold: 9px;
+  --tone: var(--text-3);
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  border-radius: 4px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--text) 4%, var(--bg)), var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+  clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
+}
+.file-badge::before {
+  /* the folded corner */
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--fold);
+  height: var(--fold);
+  border-bottom-left-radius: 2px;
+  background: color-mix(in srgb, var(--text) 14%, var(--bg));
+}
+.file-badge-label {
+  position: absolute;
+  left: -1px;
+  bottom: 5px;
+  max-width: calc(var(--w) + 4px);
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--tone);
+  color: #fff;
+  font: 700 8px/1.15 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.file-badge[data-size='sm'] {
+  --w: 22px;
+  --h: 26px;
+  --fold: 7px;
+}
+.file-badge[data-size='sm'] .file-badge-label {
+  bottom: 3px;
+  padding: 0 2px;
+  font-size: 6.5px;
+}
+.file-badge[data-tone='red'] { --tone: #d93f3c; }
+.file-badge[data-tone='blue'] { --tone: #2f6fdb; }
+.file-badge[data-tone='green'] { --tone: #1f8a4c; }
+.file-badge[data-tone='orange'] { --tone: #d9711c; }
+.file-badge[data-tone='purple'] { --tone: #7b55d6; }
+.file-badge[data-tone='pink'] { --tone: #cc3f86; }
+.file-badge[data-tone='teal'] { --tone: #13858f; }
+.file-badge[data-tone='brown'] { --tone: #8a6a43; }
+.file-badge[data-tone='slate'] { --tone: #5d6472; }
+.file-badge.thumb {
+  clip-path: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-hover);
+}
+.file-badge.thumb::before {
+  content: none;
+}
+.file-badge.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* a site: its initial on a plain tile */
+.site-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 600 15px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+.site-badge img {
+  display: block;
+  object-fit: contain;
+  border-radius: 3px;
+}
+.site-badge[data-size='sm'] {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 .file-block.is-preview .file-icon {
   width: 26px;
@@ -4517,25 +4632,11 @@ body {
   min-width: 0;
   text-align: left;
 }
-.attachment-icon {
-  flex-shrink: 0;
-  width: 40px;
-  height: 46px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--text-2);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-.attachment-icon.pdf {
-  color: #e5484d;
-  border-color: color-mix(in srgb, #e5484d 35%, var(--border));
+.attachment-main .file-badge {
+  /* the attachment row is taller than a file card */
+  --w: 36px;
+  --h: 44px;
+  --fold: 11px;
 }
 .attachment-thumb {
   flex-shrink: 0;
@@ -5007,7 +5108,7 @@ html.is-grabbing * {
 /* ---------- block reordering ---------- */
 /* the block being dragged stays in place, dimmed, until it's dropped */
 .block.dragging {
-  opacity: 0.4;
+  opacity: 0.5;
   transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5699,4 +5800,207 @@ html.is-grabbing * {
   .embed-load {
     display: none;
   }
+}
+
+/* ---------- moving blocks ---------- */
+/* one drop line for the whole page, drawn above everything */
+.block-drop-line {
+  position: fixed;
+  left: 0;
+  top: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 70%, transparent);
+  pointer-events: none;
+  z-index: 2000;
+}
+.block-drop-line::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -2.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* selected blocks (Escape in a block, Shift- or ⌘-click on handles) */
+.block.block-selected {
+  border-radius: 6px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.block.block-selected ::selection {
+  background: transparent;
+}
+/* the drag image: a copy of the blocks at their width */
+.block-drag-preview {
+  position: fixed;
+  top: -10000px;
+  left: -10000px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  opacity: 0.95;
+  pointer-events: none;
+  overflow: hidden;
+  max-height: 260px;
+}
+.block-drag-preview .block {
+  margin: 0;
+}
+.block-drag-more {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* a doc in the sidebar that the dragged blocks would be copied into */
+.nav-item.drop-into {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* ---------- two docs side by side (?beside=) ---------- */
+.doc-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.doc-split > .doc-page {
+  flex: 0 0 calc(var(--split, 0.5) * 100% - 4px);
+  min-width: 0;
+}
+.doc-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  flex-shrink: 0;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.pane-header > svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+.pane-title {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text);
+}
+.split-divider {
+  position: relative;
+  flex: 0 0 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-divider::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border);
+  transition: background 0.12s, width 0.12s;
+}
+.split-divider:hover::after,
+.split-divider.dragging::after {
+  width: 3px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+.doc-split:has(.split-divider.dragging) {
+  cursor: col-resize;
+  user-select: none;
+}
+.doc-pane .page-content {
+  padding-left: 40px;
+  padding-right: 40px;
+}
+.beside-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .doc-split {
+    flex-direction: column;
+  }
+  .doc-split > .doc-page,
+  .doc-pane {
+    flex: 1 1 0;
+    height: auto;
+  }
+  .split-divider {
+    display: none;
+  }
+  .doc-pane {
+    border-top: 1px solid var(--border);
+  }
+}
+@media print {
+  .doc-pane,
+  .split-divider {
+    display: none !important;
+  }
+}
+
+/* the block menu (drag handle click): same look as the slash menu */
+.block-menu {
+  width: 256px;
+}
+.block-menu .inline-menu-list {
+  max-height: min(440px, calc(100vh - 36px));
+}
+.block-menu .inline-menu-item:hover {
+  background: var(--bg-hover);
+}
+.block-menu .inline-menu-item:hover .inline-menu-icon {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.block-menu .inline-menu-item.current {
+  color: var(--accent);
+  font-weight: 500;
+}
+.block-menu .inline-menu-item.current .inline-menu-icon {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.block-menu-check {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.block-menu .inline-menu-item.danger,
+.block-menu .inline-menu-item.danger .inline-menu-icon {
+  color: var(--danger);
+}
+.block-menu .inline-menu-item.danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.block-menu .inline-menu-item.danger:hover .inline-menu-icon {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+.block-menu .inline-menu-group + .callout-swatches,
+.block-menu .callout-swatches {
+  padding: 2px 8px 6px;
+}
+.block-menu .inline-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }

@@ -12,6 +12,7 @@ import { InlineMenu } from './editor/InlineMenu';
 import { FormatToolbar } from './editor/FormatToolbar';
 import { InlineMathEditor } from './editor/MathBlocks';
 import { FootnoteEditor } from './editor/Footnotes';
+import { useBlockSelectionKeys } from './editor/blockSelection';
 import { DocPage } from './pages/DocPage';
 import { AllDocsPage, CollectionPage, TagPage, TagsPage, TrashPage } from './pages/ListPages';
 
@@ -72,6 +73,7 @@ function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  useBlockSelectionKeys();
 
   return (
     <div className={`app${sidebarOpen ? '' : ' sidebar-closed'}`}>

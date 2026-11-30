@@ -2,22 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Download,
   ExternalLink,
-  File as FileIcon,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
   FileText,
-  FileVideo,
-  Globe,
   Link2,
   Maximize2,
   SlidersHorizontal,
   Minimize2,
   Paperclip,
   RefreshCw,
-  type LucideIcon,
 } from 'lucide-react';
 import type { Block, DbAttachment } from '@weave/model/types';
 import { blockOps } from '@weave/store/ops';
@@ -26,6 +17,7 @@ import { downloadAttachment, fileBlob, formatBytes, putFile } from '@weave/store
 import { useFileUrl } from '../components/useFileUrl';
 import { pickFile, toast } from '../components/ui';
 import type { BlockProps } from './Block';
+import { FileBadge, SiteBadge } from '../components/FileBadge';
 import { PdfPages } from './PdfPages';
 import { safeUrl } from '@weave/core/html';
 
@@ -52,18 +44,6 @@ export function previewKind(f: Pick<DbAttachment, 'name' | 'type' | 'size'>): Pr
 /** Previewable files open inline by default; everything else as a compact card. */
 export const defaultView = (f: DbAttachment): 'card' | 'preview' => (previewKind(f) && previewKind(f) !== 'text' ? 'preview' : 'card');
 
-function iconFor(f: DbAttachment): LucideIcon {
-  const k = previewKind(f);
-  if (k === 'pdf') return FileText;
-  if (k === 'image') return FileImage;
-  if (k === 'video') return FileVideo;
-  if (k === 'audio') return FileAudio;
-  const e = ext(f.name);
-  if (['zip', 'rar', '7z', 'tar', 'gz', 'tgz'].includes(e)) return FileArchive;
-  if (['xls', 'xlsx', 'csv', 'tsv', 'numbers', 'ods'].includes(e)) return FileSpreadsheet;
-  if (k === 'text') return FileCode;
-  return FileIcon;
-}
 
 function kindLabel(f: DbAttachment): string {
   const k = previewKind(f);
@@ -207,7 +187,6 @@ function FileHeader({
   onTools: () => void;
   onReplace: (f: DbAttachment) => void;
 }) {
-  const Icon = iconFor(file);
   // only types the browser shows inertly get a tab (an SVG or HTML blob would run as this app)
   const tabSafe = kind === 'pdf' || kind === 'video' || kind === 'audio' || (kind === 'image' && !file.type.includes('svg'));
   const url = usePreviewUrl(file, tabSafe ? kind : null);
@@ -216,9 +195,7 @@ function FileHeader({
   };
   return (
     <div className="file-head">
-      <span className="file-icon" data-kind={kind ?? 'other'}>
-        <Icon size={preview ? 16 : 20} />
-      </span>
+      <FileBadge file={file} size={preview ? 'sm' : 'md'} />
       <button className="file-meta" title={kind ? (preview ? 'Show as card' : 'Preview') : 'Download'} onClick={() => (kind ? onView(preview ? 'card' : 'preview') : void download())}>
         <span className="file-name">{file.name}</span>
         <span className="file-sub">
@@ -433,9 +410,7 @@ export function BookmarkBlock({ docId, noteId, block, readOnly }: BlockProps) {
   }
   return (
     <div className="bookmark-card" contentEditable={false}>
-      <span className="file-icon">
-        <Globe size={18} />
-      </span>
+      <SiteBadge url={block.url} />
       <div className="bookmark-body">
         <input
           className="bookmark-title"

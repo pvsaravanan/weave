@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Download, File as FileIcon, FileImage, MessageSquare, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Download, MessageSquare, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { DbAttachment, DbComment } from '@weave/model/types';
+import { FileBadge } from '../components/FileBadge';
 import { useStore } from '@weave/store/store';
 import { putFile, downloadAttachment, fileUrl, formatBytes, opensSafelyInTab } from '@weave/store/files';
 import { useFileUrl } from '../components/useFileUrl';
@@ -46,10 +47,7 @@ function AttachmentCard({ att, onRemove }: { att: DbAttachment; onRemove?: () =>
         {isImage && url ? (
           <img className="attachment-thumb" src={url} alt="" />
         ) : (
-          <span className={`attachment-icon${att.type === 'application/pdf' ? ' pdf' : ''}`}>
-            {isImage ? <FileImage size={18} /> : <FileIcon size={18} />}
-            <span>{extOf(att.name)}</span>
-          </span>
+          <FileBadge file={att} />
         )}
         <span className="attachment-text">
           <span className="attachment-name truncate">{att.name}</span>

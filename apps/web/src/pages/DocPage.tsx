@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
   ChevronRight,
+  Columns2,
   Copy,
   Download,
   FileText,
@@ -32,6 +33,7 @@ import type { Doc, DocIconData } from '@weave/model/types';
 import { NoteEditor } from '../editor/NoteEditor';
 import { Edgeless } from '../edgeless/Edgeless';
 import { DocInfo } from './DocInfo';
+import { BESIDE_PARAM, BesidePicker, SidePane, SplitDivider, activatePane, useActivePane, useOpenDoc } from './SplitView';
 import { focusBlock, focusEditable } from '../editor/caret';
 import { docToMd } from '@weave/core/markdown';
 import { addDays, dayDistance, formatDay, isoDay, monthSpan, parseIsoDay } from '@weave/core/date';
@@ -69,6 +71,12 @@ export function DocPage() {
   const docId = params.docId ?? journalId;
   const doc = useStore((s) => (docId ? s.docs[docId] : undefined));
   const navigate = useNavigate();
+  // a second doc open beside this one (?beside=<id>)
+  const [search] = useSearchParams();
+  const besideParam = search.get(BESIDE_PARAM);
+  const beside = useStore((s) => (besideParam && besideParam !== docId && !s.docs[besideParam]?.trashed ? s.docs[besideParam] : undefined));
+  const besideId = beside?.id;
+  const splitRatio = useStore((s) => s.settings.splitRatio);
 
   // a day's entry lives at /doc/:id
   useEffect(() => {
@@ -94,11 +102,13 @@ export function DocPage() {
   }, [doc?.id, doc?.title, doc?.workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // edits this page makes to other docs (row docs, mirrored relations) are undoable from here
+  // (or from the side doc, while that's the one being used)
   useEffect(() => {
     if (!docId) return;
+    useActivePane.setState({ docId: null });
     setActiveDoc(docId);
     return () => setActiveDoc(null);
-  }, [docId]);
+  }, [docId, besideId]);
 
   // the find bar belongs to one doc
   useEffect(() => () => useFindBar.setState({ open: false }), [docId]);
@@ -107,6 +117,9 @@ export function DocPage() {
   useEffect(() => {
     if (!docId) return;
     const onKey = (e: KeyboardEvent) => {
+      // with two docs open, keys act on the side last used
+      const used = useActivePane.getState().docId;
+      const docId = besideId && used === besideId ? besideId : mainId;
       const mod = e.metaKey || e.ctrlKey;
       // find in page (page mode; the whiteboard keeps the browser's own find)
       if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && useStore.getState().docs[docId]?.mode === 'page') {
@@ -134,9 +147,10 @@ export function DocPage() {
         useStore.getState().updateDoc(docId, (d) => void (d.mode = d.mode === 'page' ? 'edgeless' : 'page'), { history: false, touch: false });
       }
     };
+    const mainId = docId;
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [docId]);
+  }, [docId, besideId]);
 
   if (params.day && !day) return <Navigate to="/all" replace />;
   if (day && !doc) return <JournalDraft day={day} />;
@@ -151,11 +165,21 @@ export function DocPage() {
     );
   }
 
-  return (
-    <div className="doc-page">
+  const main = (
+    <div className="doc-page" onPointerDownCapture={() => beside && activatePane(doc.id)} onFocusCapture={() => beside && activatePane(doc.id)}>
       <DocHeader doc={doc} />
       {doc.trashed && <TrashBanner doc={doc} />}
       {doc.mode === 'page' ? <PageView doc={doc} /> : <Edgeless key={doc.id} docId={doc.id} />}
+    </div>
+  );
+  if (!beside) return main;
+  return (
+    <div className="doc-split" style={{ ['--split' as string]: String(splitRatio ?? 0.5) }}>
+      {main}
+      <SplitDivider onRatio={(r) => useStore.getState().setSettings({ splitRatio: r })} />
+      <SidePane doc={beside} mainId={doc.id}>
+        {beside.mode === 'page' ? <PageView doc={beside} pane /> : <Edgeless key={beside.id} docId={beside.id} />}
+      </SidePane>
     </div>
   );
 }
@@ -198,6 +222,7 @@ function DocHeader({ doc }: { doc: Doc }) {
   const fullWidthDefault = useStore((st) => st.settings.fullWidth);
   const collections = useStore((st) => st.collections);
   const outlineOpen = useOutline((o) => o.open);
+  const [besideAnchor, setBesideAnchor] = useState<DOMRect | null>(null);
   const mine = Object.values(collections).filter((c) => c.workspaceId === doc.workspaceId);
   const full = doc.fullWidth ?? fullWidthDefault;
   const setMode = (mode: Doc['mode']) => {
@@ -260,6 +285,16 @@ function DocHeader({ doc }: { doc: Doc }) {
                   onClick={() => (s.updateDoc(doc.id, (d) => void (d.fullWidth = !full), { history: false, touch: false }), close())}
                 />
               )}
+              <MenuItem
+                icon={Columns2}
+                label="Open a doc beside…"
+                hint="⌥-click"
+                onClick={() => {
+                  const r = document.querySelector('.doc-header .header-actions')?.getBoundingClientRect();
+                  close();
+                  if (r) setBesideAnchor(r);
+                }}
+              />
               <MenuItem
                 icon={Link2}
                 label="Copy link"
@@ -324,6 +359,7 @@ function DocHeader({ doc }: { doc: Doc }) {
           )}
         </MenuButton>
       </div>
+      {besideAnchor && <BesidePicker mainId={doc.id} anchor={besideAnchor} onClose={() => setBesideAnchor(null)} />}
     </header>
   );
 }
@@ -334,9 +370,9 @@ const useOutline = create<{ open: boolean }>(() => ({ open: false }));
 
 /* ---------- page view ---------- */
 
-function PageView({ doc }: { doc: Doc }) {
+function PageView({ doc, pane }: { doc: Doc; pane?: boolean }) {
   const fullWidthDefault = useStore((s) => s.settings.fullWidth);
-  const outlineOpen = useOutline((o) => o.open);
+  const outlineOpen = useOutline((o) => o.open) && !pane;
   const notes = pageNotes(doc);
   const full = doc.fullWidth ?? fullWidthDefault;
   const readOnly = doc.trashed;
@@ -346,8 +382,8 @@ function PageView({ doc }: { doc: Doc }) {
 
   return (
     <div className="page-wrap">
-      {doc.journal && <JournalCalendar day={doc.journal} />}
-      <FindBar docId={doc.id} scope={scrollRef} />
+      {doc.journal && !pane && <JournalCalendar day={doc.journal} />}
+      {!pane && <FindBar docId={doc.id} scope={scrollRef} />}
       <div className="page-scroll" data-editor-scope="" ref={scrollRef}>
         <div className={`page-content${full ? ' full' : ''}`}>
           {doc.journal && <JournalStrip day={doc.journal} />}
@@ -461,6 +497,7 @@ function DocIconControl({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
 }
 
 function Backlinks({ doc }: { doc: Doc }) {
+  const openDoc = useOpenDoc();
   const docs = useStore((s) => s.docs);
   const links = useMemo(
     () => Object.values(docs).filter((d) => d.id !== doc.id && d.workspaceId === doc.workspaceId && !d.trashed && docLinksTo(d, doc.id)),
@@ -473,7 +510,7 @@ function Backlinks({ doc }: { doc: Doc }) {
         <Link2 size={14} /> {links.length} backlink{links.length > 1 ? 's' : ''}
       </div>
       {links.map((d) => (
-        <Link key={d.id} to={`/doc/${d.id}`} className="backlink">
+        <Link key={d.id} to={`/doc/${d.id}`} className="backlink" onClick={(e) => openDoc(d.id, e)}>
           <DocIcon doc={d} size={15} />
           {d.title || 'Untitled'}
         </Link>

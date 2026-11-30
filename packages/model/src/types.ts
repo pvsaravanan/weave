@@ -431,4 +431,6 @@ export interface Settings {
   recentIcons?: string[];
   /** a doc's Info section (properties under the title) is folded away */
   docInfoCollapsed?: boolean;
+  /** two docs side by side: the left doc's share of the width (unset: half) */
+  splitRatio?: number;
 }

@@ -26,7 +26,8 @@ function blockRects(scope: ParentNode): Map<string, { el: HTMLElement; top: numb
 }
 
 /** Run `move` (a store update that reorders blocks) and animate the result. */
-export function animateReorder(movedId: string, move: () => void, scope: ParentNode = document) {
+export function animateReorder(moved: string | string[], move: () => void, scope: ParentNode = document) {
+  const movedIds = new Set(typeof moved === 'string' ? [moved] : moved);
   const before = blockRects(scope);
   for (const { el } of before.values()) for (const a of el.getAnimations()) if (a.id === 'reorder') a.cancel();
   flushSync(move); // commit the new order now so it can be measured
@@ -34,7 +35,7 @@ export function animateReorder(movedId: string, move: () => void, scope: ParentN
   const reduce = reduceMotion();
 
   for (const [id, { el, top }] of after) {
-    if (id === movedId) {
+    if (movedIds.has(id)) {
       el.classList.remove('dragging'); // otherwise it would dim again until the drag fully ends
       // reduced motion: a gentle fade instead of movement
       const frames = reduce
