@@ -72,6 +72,7 @@ import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
 import { MenuButton, MenuItem } from '../components/ui';
+import { hasHandLayout, tidyMindmap } from '@weave/core/mindmap';
 import { EraserArt, ImportMapArt, MarkerArt, MediaArt, MindArt, MindStyleArt, NoteArt, PencilArt, ShapesArt, TemplatesArt, TextArt } from './toolArt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -1075,6 +1076,11 @@ function MindmapControls({ map, patchAll }: { map: MindmapElement; patchAll: (p:
           </button>
         ))}
       </div>
+      {hasHandLayout(map.root) && (
+        <button className="tb-btn text" title="Put topics back where the layout places them, at their own size" onClick={() => patchAll({ root: tidyMindmap(map.root) })}>
+          <LayoutGrid size={16} /> Tidy up
+        </button>
+      )}
     </>
   );
 }

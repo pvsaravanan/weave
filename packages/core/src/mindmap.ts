@@ -59,9 +59,18 @@ interface Sized {
   span: number;
 }
 
-function size(node: MindNode, depth: number, kidsOf: (n: MindNode, d: number) => MindNode[]): Sized {
-  const { w, h } = nodeSize(node.text, depth);
-  const kids = kidsOf(node, depth).map((k) => size(k, depth + 1, () => (k.collapsed ? [] : k.children)));
+/** Measures a topic's box from its text (the page measures real text; the estimate is the fallback). */
+export type MeasureNode = (text: string, depth: number) => { w: number; h: number };
+
+/** A topic's box: its text's size, or bigger when resized by hand. */
+const boxOf = (node: MindNode, depth: number, measure: MeasureNode) => {
+  const m = measure(node.text, depth);
+  return { w: Math.max(m.w, node.w ?? 0), h: Math.max(m.h, node.h ?? 0) };
+};
+
+function size(node: MindNode, depth: number, kidsOf: (n: MindNode, d: number) => MindNode[], measure: MeasureNode): Sized {
+  const { w, h } = boxOf(node, depth, measure);
+  const kids = kidsOf(node, depth).map((k) => size(k, depth + 1, () => (k.collapsed ? [] : k.children), measure));
   const kidsSpan = kids.reduce((s, k) => s + k.span, 0) + V_GAP * Math.max(0, kids.length - 1);
   return { node, w, h, depth, kids, span: Math.max(h, kidsSpan) };
 }
@@ -92,8 +101,8 @@ function place(s: Sized, x: number, cy: number, side: 1 | -1, parentId: string |
   }
 }
 
-export function layoutMindmap(root: MindNode, layout: 'right' | 'left' | 'balance'): MindmapLayout {
-  const rootSize = nodeSize(root.text, 0);
+export function layoutMindmap(root: MindNode, layout: 'right' | 'left' | 'balance', measure: MeasureNode = nodeSize): MindmapLayout {
+  const rootSize = boxOf(root, 0, measure);
   const kids = root.collapsed ? [] : root.children;
   // balance: alternate the root's children right and left
   const right = layout === 'left' ? [] : layout === 'right' ? kids : kids.filter((_, i) => i % 2 === 0);
@@ -119,7 +128,7 @@ export function layoutMindmap(root: MindNode, layout: 'right' | 'left' | 'balanc
     [right, 1],
     [left, -1],
   ] as const) {
-    const sized = list.map((k) => size(k, 1, () => (k.collapsed ? [] : k.children)));
+    const sized = list.map((k) => size(k, 1, () => (k.collapsed ? [] : k.children), measure));
     const span = sized.reduce((s, k) => s + k.span, 0) + V_GAP * Math.max(0, sized.length - 1);
     let y = cy - span / 2;
     for (const k of sized) {
@@ -127,6 +136,23 @@ export function layoutMindmap(root: MindNode, layout: 'right' | 'left' | 'balanc
       place(k, side === 1 ? rootSize.w + H_GAP : -H_GAP, y + k.span / 2, side, root.id, branch, out);
       y += k.span + V_GAP;
     }
+  }
+  // topics moved by hand: each carries its branch (offsets add up down the tree)
+  const nodeById = new Map<string, MindNode>();
+  const walk = (n: MindNode) => (nodeById.set(n.id, n), n.children.forEach(walk));
+  walk(root);
+  const laidById = new Map(out.map((n) => [n.id, n]));
+  const offset = (id: string | null): [number, number] => {
+    if (!id) return [0, 0];
+    const n = nodeById.get(id);
+    const [px, py] = offset(laidById.get(id)?.parentId ?? null);
+    return [px + (n?.dx ?? 0), py + (n?.dy ?? 0)];
+  };
+  for (const n of out) {
+    if (n.depth === 0) continue;
+    const [ox, oy] = offset(n.id);
+    n.x += ox;
+    n.y += oy;
   }
   const minX = Math.min(...out.map((n) => n.x));
   const minY = Math.min(...out.map((n) => n.y));
@@ -206,6 +232,16 @@ export function reparent(root: MindNode, id: string, newParentId: string): MindN
 export function starterMindmap(): MindNode {
   return { id: uid(), text: 'Central topic', children: [newMindNode('Idea 1'), newMindNode('Idea 2'), newMindNode('Idea 3')] };
 }
+
+/** Undo hand moves and resizes everywhere: back to the automatic layout. */
+export function tidyMindmap(n: MindNode): MindNode {
+  const { dx: _x, dy: _y, w: _w, h: _h, ...rest } = n;
+  return { ...rest, children: n.children.map(tidyMindmap) };
+}
+
+/** Whether anything in the map was moved or resized by hand. */
+export const hasHandLayout = (n: MindNode): boolean =>
+  n.dx !== undefined || n.dy !== undefined || n.w !== undefined || n.h !== undefined || n.children.some(hasHandLayout);
 
 /** All node ids in reading order (for keyboard moves). */
 export function flatten(root: MindNode): MindNode[] {

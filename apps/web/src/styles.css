@@ -6400,8 +6400,29 @@ html.is-grabbing * {
 .mind-text {
   outline: none;
   white-space: pre-wrap;
-  word-break: break-word;
+  /* wrap between words; only a single over-long word breaks */
+  word-break: normal;
+  overflow-wrap: anywhere;
   min-width: 1ch;
+}
+.mind-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+/* the picked topic's resize handle */
+.mind-resize {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg);
+  cursor: nwse-resize;
+  pointer-events: auto;
 }
 .mind-node.editing .mind-text {
   cursor: text;

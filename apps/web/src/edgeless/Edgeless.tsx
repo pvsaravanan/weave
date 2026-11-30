@@ -38,7 +38,7 @@ import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, 
 import { parseEmbed } from '@weave/core/embeds';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
-import { parseMindmapFile, addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
+import { findNode as findMind, parseMindmapFile, addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
 import type { DbAttachment } from '@weave/model/types';
@@ -63,7 +63,8 @@ type Drag =
   | { kind: 'connector'; id: string; sourceId?: string }
   | { kind: 'erase'; ids: Set<string> }
   | { kind: 'rotate'; center: [number, number]; startAngle: number; snap: Map<string, SurfaceElement>; single: boolean }
-  | { kind: 'mindnode'; el: string; node: string; start: [number, number]; moved: boolean; target: string | null };
+  | { kind: 'mindnode'; el: string; node: string; start: [number, number]; moved: boolean; target: string | null; dx0: number; dy0: number; scale: number }
+  | { kind: 'mindsize'; el: string; node: string; start: [number, number]; w0: number; h0: number; scale: number };
 
 /** clipboard type holding copied canvas elements as JSON */
 export const ELEMENTS_MIME = 'application/x-weave-elements';
@@ -412,7 +413,7 @@ export function Edgeless({ docId }: { docId: string }) {
             start: p,
             bounds,
             snap: new Map(sel.map((s) => [s.id, s])),
-            keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text' || s.type === 'sticker'),
+            keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text' || s.type === 'sticker' || s.type === 'mindmap'),
             others: snapTargets(new Set(sel.map((s) => s.id))),
           };
         }
@@ -429,6 +430,23 @@ export function Edgeless({ docId }: { docId: string }) {
         lastDown.current = { id, t: now, x: e.clientX, y: e.clientY };
         const mindNode = target.closest<HTMLElement>('[data-mind-node]')?.dataset.mindNode;
         const mindEl = id ? byId.get(id) : undefined;
+        // the picked topic's resize handle: drag to make it bigger, double-click to fit its text
+        const sizing = target.closest<HTMLElement>('[data-mind-resize]')?.dataset.mindResize;
+        if (sizing && mindEl?.type === 'mindmap' && !isLocked(mindEl)) {
+          const laid = mindmapLayout(mindEl).nodes.find((n) => n.id === sizing);
+          if (isDouble) {
+            historyBoundary(docId);
+            ops.patch(mindEl.id, { root: mapNode(mindEl.root, sizing, (n) => ({ ...n, w: undefined, h: undefined })) } as Partial<MindmapElement>);
+            return;
+          }
+          if (laid) {
+            beginGesture(docId);
+            drag.current = { kind: 'mindsize', el: mindEl.id, node: sizing, start: p, w0: laid.w, h0: laid.h, scale: mindEl.scale ?? 1 };
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp, { once: true });
+          }
+          return;
+        }
         if (mindNode && mindEl?.type === 'mindmap') {
           setSelection([mindEl.id]);
           setMindFocus({ el: mindEl.id, node: mindNode });
@@ -439,7 +457,9 @@ export function Edgeless({ docId }: { docId: string }) {
           setMindEditing(null);
           // dragging a topic (not the central one) moves it under another topic
           if (mindNode !== mindEl.root.id && !isLocked(mindEl)) {
-            drag.current = { kind: 'mindnode', el: mindEl.id, node: mindNode, start: p, moved: false, target: null };
+            const picked = findMind(mindEl.root, mindNode);
+            beginGesture(docId);
+            drag.current = { kind: 'mindnode', el: mindEl.id, node: mindNode, start: p, moved: false, target: null, dx0: picked?.dx ?? 0, dy0: picked?.dy ?? 0, scale: mindEl.scale ?? 1 };
             window.addEventListener('pointermove', onPointerMove);
             window.addEventListener('pointerup', onPointerUp, { once: true });
             return;
@@ -732,6 +752,11 @@ export function Edgeless({ docId }: { docId: string }) {
             if (!s) continue;
             el.x = x + (s.x - b.x) * sx;
             el.y = y + (s.y - b.y) * sy;
+            if (el.type === 'mindmap' && s.type === 'mindmap') {
+              // a mind map scales as a whole (its root keeps its place relative to the box)
+              el.scale = Math.round(Math.min(4, Math.max(0.3, (s.scale ?? 1) * sx)) * 1000) / 1000;
+              continue;
+            }
             el.w = s.w * sx;
             if (el.type !== 'note') el.h = s.h * sy;
             if (el.type === 'brush' && s.type === 'brush') el.points = s.points.map(([px, py]) => [px * sx, py * sy]);
@@ -764,6 +789,21 @@ export function Edgeless({ docId }: { docId: string }) {
         if (target && map?.type === 'mindmap' && !reparent(map.root, d.node, target)) target = null;
         d.target = target;
         setMindDrop(target);
+        // not over another topic: the topic (with its branch) follows the pointer
+        if (map?.type === 'mindmap') {
+          const dx = target ? d.dx0 : d.dx0 + (p[0] - d.start[0]) / d.scale;
+          const dy = target ? d.dy0 : d.dy0 + (p[1] - d.start[1]) / d.scale;
+          ops.patch(d.el, { root: mapNode(map.root, d.node, (n) => ({ ...n, dx: Math.round(dx) || undefined, dy: Math.round(dy) || undefined })) } as Partial<MindmapElement>);
+        }
+        break;
+      }
+      case 'mindsize': {
+        const map = byIdRef.current.get(d.el);
+        if (map?.type !== 'mindmap') break;
+        const w = Math.round(d.w0 + (p[0] - d.start[0]) / d.scale);
+        const h = Math.round(d.h0 + (p[1] - d.start[1]) / d.scale);
+        // the layout keeps it at least as big as its text
+        ops.patch(d.el, { root: mapNode(map.root, d.node, (n) => ({ ...n, w: Math.max(20, w), h: Math.max(20, h) })) } as Partial<MindmapElement>);
         break;
       }
       case 'rotate': {
@@ -841,11 +881,9 @@ export function Edgeless({ docId }: { docId: string }) {
     if (d.kind === 'mindnode') {
       setMindDrop(null);
       const map = useStore.getState().docs[docId]?.elements.find((x) => x.id === d.el);
+      // dropped on another topic: it moves there, and goes back into the layout's place
       const next = d.target && map?.type === 'mindmap' ? reparent(map.root, d.node, d.target) : null;
-      if (next) {
-        historyBoundary(docId);
-        ops.patch(d.el, { root: next } as Partial<MindmapElement>);
-      }
+      if (next) ops.patch(d.el, { root: mapNode(next, d.node, (n) => ({ ...n, dx: undefined, dy: undefined })) } as Partial<MindmapElement>);
     }
     if (d.kind === 'create' && cur) {
       if (cur.w < 8 || cur.h < 8) {
@@ -1528,9 +1566,11 @@ export function Edgeless({ docId }: { docId: string }) {
   // change on its own, without any element changing)
   const pageNotes = pageOrderKey ? pageOrderKey.split(',') : [];
   const onlyConnectors = selected.length > 0 && selected.every((s) => s.type === 'connector');
-  const handles: Handle[] = selected.some((s) => s.type === 'mindmap' || s.type === 'group')
+  const handles: Handle[] = selected.some((s) => s.type === 'group')
     ? []
-    : selected.length === 1 && selected[0].type === 'note'
+    : selected.length === 1 && selected[0].type === 'mindmap'
+      ? ['nw', 'ne', 'se', 'sw']
+      : selected.length === 1 && selected[0].type === 'note'
       ? ['e', 'w']
       : selected.length === 1 && ['text', 'sticker', 'shape', 'image'].includes(selected[0].type)
         ? ['nw', 'ne', 'se', 'sw']
@@ -1600,6 +1640,7 @@ export function Edgeless({ docId }: { docId: string }) {
                   dropTarget={mindDrop}
                   onDoneEditing={() => setMindEditing(null)}
                   onToggle={(n) => toggleMindNode(el.id, n)}
+                  resizable={!isLocked(el)}
                 />
               );
             case 'connector':

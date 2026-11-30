@@ -106,3 +106,33 @@ describe('importing mind maps', () => {
     expect(parseMindmapFile('<opml><body></body></opml>')).toBeNull();
   });
 });
+
+describe('hand layout', () => {
+  it('a moved topic carries its branch; a resized one is never smaller than its text', async () => {
+    const { layoutMindmap, tidyMindmap, hasHandLayout } = await import('../src/mindmap');
+    const base = n('root', [n('a', [n('a1')]), n('b')]);
+    const before = new Map(layoutMindmap(base, 'right').nodes.map((x) => [x.id, x]));
+    const moved: MindNode = { ...base, children: [{ ...base.children[0], dx: 40, dy: -30 }, base.children[1]] };
+    const after = new Map(layoutMindmap(moved, 'right').nodes.map((x) => [x.id, x]));
+    for (const id of ['a', 'a1']) expect([after.get(id)!.x - before.get(id)!.x, after.get(id)!.y - before.get(id)!.y]).toEqual([40, -30]);
+    expect(after.get('b')!.x).toBe(before.get('b')!.x);
+    const big: MindNode = {
+      ...base,
+      children: [
+        { ...base.children[0], w: 300, h: 120 },
+        { ...base.children[1], w: 5, h: 5 },
+      ],
+    };
+    const sized = new Map(layoutMindmap(big, 'right').nodes.map((x) => [x.id, x]));
+    expect([sized.get('a')!.w, sized.get('a')!.h]).toEqual([300, 120]);
+    expect(sized.get('b')!.w).toBe(before.get('b')!.w); // not below its text
+    expect(hasHandLayout(big)).toBe(true);
+    expect(hasHandLayout(tidyMindmap(big))).toBe(false);
+  });
+
+  it('uses the page’s measurements when given', async () => {
+    const { layoutMindmap } = await import('../src/mindmap');
+    const l = layoutMindmap(n('root', [n('a')]), 'right', (text) => ({ w: text.length * 30, h: 50 }));
+    expect(l.nodes.map((x) => x.w)).toEqual([120, 30]);
+  });
+});

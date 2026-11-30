@@ -352,6 +352,12 @@ export interface MindNode {
   text: string;
   children: MindNode[];
   collapsed?: boolean;
+  /** moved by hand from where the layout puts it (its branch moves with it) */
+  dx?: number;
+  dy?: number;
+  /** made bigger by hand (never smaller than its text) */
+  w?: number;
+  h?: number;
 }
 
 export const MINDMAP_STYLES = [1, 2, 3, 4] as const;
@@ -363,6 +369,8 @@ export interface MindmapElement extends ElementBase {
   root: MindNode;
   style: MindmapStyle;
   layout: 'right' | 'left' | 'balance';
+  /** the whole map drawn larger or smaller (unset: 1) */
+  scale?: number;
 }
 
 /** A built-in sticker (drawn by the app) or an emoji. */
