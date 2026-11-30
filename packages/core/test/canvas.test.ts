@@ -23,7 +23,7 @@ describe('snapping', () => {
     // centres line up too
     expect(snapMove(r(50 - 3, 300, 100), [r(0, 0, 100)], 6).dx).toBe(3);
     // nothing near: no shift, no guides
-    expect(snapMove(r(500, 500), [r(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [] });
+    expect(snapMove(r(500, 500), [r(0, 0)], 6)).toEqual({ dx: 0, dy: 0, guides: [], gaps: [] });
   });
 
   it('snaps only the edges being resized', () => {
@@ -103,5 +103,30 @@ describe('hand-drawn outlines', () => {
     ];
     expect(roughOutline(pts, 'a')).toBe(roughOutline(pts, 'a'));
     expect(roughOutline(pts, 'a')).not.toBe(roughOutline(pts, 'b'));
+  });
+});
+
+describe('even spacing', () => {
+  it('centres a box between its two neighbours, and marks the equal gaps', () => {
+    // neighbours at 0–100 and 400–500; a 100-wide box near the middle settles at 200 (gaps of 100)
+    const s = snapMove(r(196, 0), [r(0, 0), r(400, 0)], 6);
+    expect(s.dx).toBe(4);
+    expect(s.gaps).toEqual([
+      { axis: 'x', from: 100, to: 200, at: 25 },
+      { axis: 'x', from: 300, to: 400, at: 25 },
+    ]);
+  });
+
+  it('continues a row with the same gap', () => {
+    // 0–100, gap 50, 150–250: the next box goes at 300
+    const s = snapMove(r(304, 10), [r(0, 0), r(150, 0)], 6);
+    expect(s.dx).toBe(-4);
+    expect(s.gaps.length).toBe(2);
+    // the same downwards
+    expect(snapMove(r(10, 203, 100, 50), [r(0, 0, 100, 50), r(0, 100, 100, 50)], 6).dy).toBe(-3);
+  });
+
+  it('ignores boxes in other rows', () => {
+    expect(snapMove(r(196, 500), [r(0, 0), r(400, 0)], 6).gaps).toEqual([]);
   });
 });

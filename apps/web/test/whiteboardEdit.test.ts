@@ -142,4 +142,30 @@ describe('whiteboard editing', () => {
     await key('f');
     expect(els()[0]).toMatchObject({ type: 'frame', x: -40, y: -40, w: 580, h: 180 });
   });
+
+  it('rotates a multi-selection about its centre: shapes turn, their centres swing round', async () => {
+    await pointer(elDom('a'), 'pointerdown', 10, 10);
+    await pointer(window, 'pointerup', 10, 10);
+    await pointer(elDom('b'), 'pointerdown', 410, 10, { shiftKey: true });
+    await pointer(window, 'pointerup', 410, 10);
+    // a (0–100) and b (400–500), y 0–100: centre (250, 50); a quarter turn clockwise
+    const handle = host.querySelector('[data-rotate]')!;
+    await pointer(handle, 'pointerdown', 250, -100);
+    await pointer(window, 'pointermove', 400, 47, { shiftKey: true });
+    await pointer(window, 'pointerup', 400, 47);
+    expect([get('a').rotate, get('b').rotate]).toEqual([90, 90]);
+    // a's centre (50, 50) → (250, -150); b's (450, 50) → (250, 250)
+    expect([get('a').x, get('a').y]).toEqual([200, -200]);
+    expect([get('b').x, get('b').y]).toEqual([200, 200]);
+  });
+
+  it('shows equal-gap markers while a shape snaps between two neighbours', async () => {
+    // a 0–100, b 400–500 on the same row; drag c from below into the middle (200 with equal gaps)
+    await pointer(elDom('c'), 'pointerdown', 50, 650);
+    await pointer(window, 'pointermove', 247, 50);
+    expect(host.querySelectorAll('.gap-guide.x').length).toBe(2);
+    await pointer(window, 'pointerup', 247, 50);
+    expect(get('c').x).toBe(200);
+    expect(host.querySelector('.gap-guide')).toBeNull();
+  });
 });

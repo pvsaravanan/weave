@@ -32,7 +32,7 @@ import {
   connectorGeometry,
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
-import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
+import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type GapGuide, type Guide } from '@weave/core/canvas';
 import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type Tool } from './Toolbars';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
@@ -60,7 +60,7 @@ type Drag =
   | { kind: 'brush'; id: string; pts: [number, number][] }
   | { kind: 'connector'; id: string; sourceId?: string }
   | { kind: 'erase'; ids: Set<string> }
-  | { kind: 'rotate'; id: string; center: [number, number]; startAngle: number; startRotate: number }
+  | { kind: 'rotate'; center: [number, number]; startAngle: number; snap: Map<string, SurfaceElement>; single: boolean }
   | { kind: 'mindnode'; el: string; node: string; start: [number, number]; moved: boolean; target: string | null };
 
 /** clipboard type holding copied canvas elements as JSON */
@@ -156,6 +156,7 @@ export function Edgeless({ docId }: { docId: string }) {
   const [marquee, setMarquee] = useState<Rect | null>(null);
   // alignment guides while moving or resizing (hold ⌘ / Ctrl to move freely)
   const [guides, setGuides] = useState<Guide[]>([]);
+  const [gapGuides, setGapGuides] = useState<GapGuide[]>([]);
   // double-clicking a group lets you pick what's inside it until you click elsewhere
   const [insideGroup, setInsideGroup] = useState<string | null>(null);
   // the note the slicer is cutting (split lines show between its blocks)
@@ -369,14 +370,24 @@ export function Edgeless({ docId }: { docId: string }) {
       drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
     } else if (tool === 'select') {
       if (target.closest('[data-rotate]')) {
-        const el = byId.get(selectionRef.current[0]);
-        if (el && ROTATABLE.has(el.type) && !isLocked(el)) {
-          const center: [number, number] = [el.x + el.w / 2, el.y + el.h / 2];
-          beginGesture(docId);
-          drag.current = { kind: 'rotate', id: el.id, center, startAngle: angleTo(center[0], center[1], p[0], p[1]), startRotate: el.rotate ?? 0 };
-          window.addEventListener('pointermove', onPointerMove);
-          window.addEventListener('pointerup', onPointerUp, { once: true });
-        }
+        const sel = selectionRef.current.map((sid) => byId.get(sid)).filter((x): x is SurfaceElement => !!x);
+        if (!sel.length || sel.some((s) => isLocked(s))) return;
+        // one element turns about its centre; several turn together about the selection's centre
+        const single = sel.length === 1 && ROTATABLE.has(sel[0].type) ? sel[0] : null;
+        const box = single ? { x: single.x, y: single.y, w: single.w, h: single.h } : boundsOf(sel.map((s) => boundsFor(s, byId)));
+        if (!box) return;
+        const center: [number, number] = [box.x + box.w / 2, box.y + box.h / 2];
+        const moving = movingSet(sel.map((s) => s.id), elements, byId);
+        beginGesture(docId);
+        drag.current = {
+          kind: 'rotate',
+          center,
+          startAngle: angleTo(center[0], center[1], p[0], p[1]),
+          snap: new Map([...moving].map((mid) => [mid, byId.get(mid)!]).filter(([, x]) => x) as [string, SurfaceElement][]),
+          single: !!single,
+        };
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp, { once: true });
         return;
       }
       const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as Handle | undefined;
@@ -630,7 +641,11 @@ export function Edgeless({ docId }: { docId: string }) {
           dx += s.dx;
           dy += s.dy;
           setGuides(s.guides);
-        } else setGuides([]);
+          setGapGuides(s.gaps);
+        } else {
+          setGuides([]);
+          setGapGuides([]);
+        }
         update(docId, (doc) => {
           for (const el of doc.elements) {
             const s = d.snap.get(el.id);
@@ -743,11 +758,32 @@ export function Edgeless({ docId }: { docId: string }) {
         break;
       }
       case 'rotate': {
-        const a = angleTo(d.center[0], d.center[1], p[0], p[1]);
-        let deg = d.startRotate + a - d.startAngle;
-        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
-        deg = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
-        ops.patch(d.id, { rotate: deg || undefined } as Partial<SurfaceElement>);
+        let delta = angleTo(d.center[0], d.center[1], p[0], p[1]) - d.startAngle;
+        const norm = (v: number) => Math.round((((v % 360) + 360) % 360) * 10) / 10;
+        if (e.shiftKey) {
+          // one element: its angle snaps to 15°; several: the turn does
+          const base = d.single ? ([...d.snap.values()][0].rotate ?? 0) : 0;
+          delta = Math.round((base + delta) / 15) * 15 - base;
+        }
+        const [cx, cy] = d.center;
+        update(docId, (doc) => {
+          for (const el of doc.elements) {
+            const s = d.snap.get(el.id);
+            if (!s) continue;
+            if (el.type === 'connector' && s.type === 'connector') {
+              // loose ends swing round; attached ends follow what they're attached to
+              if (!s.source.id) el.source = { x: rotatePoint(s.source.x, s.source.y, cx, cy, delta)[0], y: rotatePoint(s.source.x, s.source.y, cx, cy, delta)[1] };
+              if (!s.target.id) el.target = { x: rotatePoint(s.target.x, s.target.y, cx, cy, delta)[0], y: rotatePoint(s.target.x, s.target.y, cx, cy, delta)[1] };
+              continue;
+            }
+            if (el.type === 'group') continue;
+            const [nx, ny] = rotatePoint(s.x + s.w / 2, s.y + s.h / 2, cx, cy, delta);
+            el.x = nx - s.w / 2;
+            el.y = ny - s.h / 2;
+            // notes, frames and mind maps stay upright and only move
+            if (ROTATABLE.has(el.type)) el.rotate = norm((s.rotate ?? 0) + delta) || undefined;
+          }
+        });
         break;
       }
       case 'brush': {
@@ -792,6 +828,7 @@ export function Edgeless({ docId }: { docId: string }) {
     const cur = useStore.getState().docs[docId]?.elements.find((x) => 'id' in d && x.id === (d as { id?: string }).id);
     if (d.kind === 'marquee') setMarquee(null);
     setGuides([]);
+    setGapGuides([]);
     if (d.kind === 'mindnode') {
       setMindDrop(null);
       const map = useStore.getState().docs[docId]?.elements.find((x) => x.id === d.el);
@@ -1509,7 +1546,9 @@ export function Edgeless({ docId }: { docId: string }) {
         return (
           <div className={`selection-box${editing ? ' editing' : ''}${locked ? ' locked' : ''}`} style={box}>
             {!editing && !onlyConnectors && !locked && handles.map((h) => <div key={h} className={`handle h-${h}`} data-handle={h} />)}
-            {!editing && !locked && one && ROTATABLE.has(one.type) && <div className="rotate-handle" data-rotate="" title="Rotate (Shift: 15° steps)" />}
+            {!editing && !locked && !onlyConnectors && ((one && ROTATABLE.has(one.type)) || selected.length > 1) && (
+              <div className="rotate-handle" data-rotate="" title="Rotate (Shift: 15° steps)" />
+            )}
             {locked && <span className="lock-badge" aria-label="Locked">🔒</span>}
           </div>
         );
@@ -1563,6 +1602,18 @@ export function Edgeless({ docId }: { docId: string }) {
         presenting === null &&
         selected.map((s) => <div key={s.id} className="selection-outline" style={screen(boundsFor(s, byId))} />)}
       {marquee && <div className="marquee" style={screen(marquee)} />}
+      {gapGuides.map((g, i) => {
+        const a = g.from * vp.zoom + (g.axis === 'x' ? vp.x : vp.y);
+        const b = g.to * vp.zoom + (g.axis === 'x' ? vp.x : vp.y);
+        const at = g.at * vp.zoom + (g.axis === 'x' ? vp.y : vp.x);
+        return (
+          <div
+            key={`gap${i}`}
+            className={`gap-guide ${g.axis}`}
+            style={g.axis === 'x' ? { left: a, width: b - a, top: at } : { top: a, height: b - a, left: at }}
+          />
+        );
+      })}
       {guides.map((g, i) => (
         <div
           key={i}

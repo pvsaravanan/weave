@@ -6640,3 +6640,24 @@ input.frame-title.editing {
   font-size: 11px;
   color: var(--text-2);
 }
+
+/* even spacing: the equal gaps, with end ticks */
+.gap-guide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  border-color: #f0457a;
+  border-style: solid;
+}
+.gap-guide.x {
+  height: 8px;
+  margin-top: -4px;
+  border-width: 0 1px;
+  background: linear-gradient(#f0457a, #f0457a) center / 100% 1px no-repeat;
+}
+.gap-guide.y {
+  width: 8px;
+  margin-left: -4px;
+  border-width: 1px 0;
+  background: linear-gradient(#f0457a, #f0457a) center / 1px 100% no-repeat;
+}

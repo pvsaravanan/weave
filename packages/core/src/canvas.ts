@@ -58,11 +58,87 @@ function mergeGuides(gs: Guide[]): Guide[] {
  * Moving `r` (already offset by the drag): how much more to move it so an edge or centre lines up
  * with another element's (within `threshold`), and the guides to show.
  */
-export function snapMove(r: Rect, others: Rect[], threshold: number): { dx: number; dy: number; guides: Guide[] } {
-  const dx = bestShift(xs(r), others.flatMap(xs), threshold) ?? 0;
-  const dy = bestShift(ys(r), others.flatMap(ys), threshold) ?? 0;
-  const snapped = { ...r, x: r.x + dx, y: r.y + dy };
-  return { dx, dy, guides: dx || dy || others.length ? guidesFor(snapped, others) : [] };
+export function snapMove(r: Rect, others: Rect[], threshold: number): { dx: number; dy: number; guides: Guide[]; gaps: GapGuide[] } {
+  const ex = bestShift(xs(r), others.flatMap(xs), threshold);
+  const ey = bestShift(ys(r), others.flatMap(ys), threshold);
+  // even spacing competes with edge lines: the smaller correction wins on each axis
+  const gx = spacingShift(r, others, 'x', threshold);
+  const gy = spacingShift(r, others, 'y', threshold);
+  const pick = (edge: number | null, gap: { shift: number } | null) =>
+    gap && (edge === null || Math.abs(gap.shift) < Math.abs(edge)) ? { d: gap.shift, gap: true } : { d: edge ?? 0, gap: false };
+  const px = pick(ex, gx);
+  const py = pick(ey, gy);
+  const snapped = { ...r, x: r.x + px.d, y: r.y + py.d };
+  const lines = px.d || py.d || others.length ? guidesFor(snapped, others) : [];
+  const gaps = [...(px.gap ? spacingGuides(snapped, others, 'x') : []), ...(py.gap ? spacingGuides(snapped, others, 'y') : [])];
+  return { dx: px.d, dy: py.d, guides: lines, gaps };
+}
+
+/* ---------- even spacing ---------- */
+
+/** A gap to mark while spacing evenly: from `from` to `to` along `axis`, drawn at `at` across it. */
+export interface GapGuide {
+  axis: 'x' | 'y';
+  from: number;
+  to: number;
+  at: number;
+}
+
+const lo = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.x : r.y);
+const hi = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.x + r.w : r.y + r.h);
+const size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h);
+/** Whether two boxes share some of the other axis (are in the same row / column). */
+const overlapsAcross = (a: Rect, b: Rect, axis: 'x' | 'y') => (axis === 'x' ? a.y < b.y + b.h && b.y < a.y + a.h : a.x < b.x + b.w && b.x < a.x + a.w);
+
+/**
+ * Where `r` would sit with even gaps along `axis` among the boxes in its row (or column): halfway
+ * between its two neighbours, or one gap past a neighbour that is the same gap from the next.
+ */
+function spacingCandidates(r: Rect, others: Rect[], axis: 'x' | 'y'): number[] {
+  const row = others.filter((o) => overlapsAcross(o, r, axis));
+  const before = row.filter((o) => hi(o, axis) <= lo(r, axis) + 1).sort((a, b) => hi(b, axis) - hi(a, axis));
+  const after = row.filter((o) => lo(o, axis) >= hi(r, axis) - 1).sort((a, b) => lo(a, axis) - lo(b, axis));
+  const out: number[] = [];
+  const [p, n] = [before[0], after[0]];
+  if (p && n) out.push((hi(p, axis) + lo(n, axis) - size(r, axis)) / 2);
+  // continuing a row: the gap between the two boxes before, repeated
+  if (before.length > 1) {
+    const g = lo(before[0], axis) - hi(before[1], axis);
+    if (g > 0) out.push(hi(before[0], axis) + g);
+  }
+  if (after.length > 1) {
+    const g = lo(after[1], axis) - hi(after[0], axis);
+    if (g > 0) out.push(lo(after[0], axis) - g - size(r, axis));
+  }
+  return out;
+}
+
+function spacingShift(r: Rect, others: Rect[], axis: 'x' | 'y', threshold: number): { shift: number } | null {
+  let best: number | null = null;
+  for (const c of spacingCandidates(r, others, axis)) {
+    const d = c - lo(r, axis);
+    if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) best = d;
+  }
+  return best === null ? null : { shift: best };
+}
+
+/** The equal gaps around `r` (already in place) to mark. */
+function spacingGuides(r: Rect, others: Rect[], axis: 'x' | 'y'): GapGuide[] {
+  const row = others.filter((o) => overlapsAcross(o, r, axis));
+  const all = [...row, r].sort((a, b) => lo(a, axis) - lo(b, axis));
+  const i = all.indexOf(r);
+  const gapAt = (k: number) => (k > 0 && k < all.length ? lo(all[k], axis) - hi(all[k - 1], axis) : NaN);
+  const mine = [gapAt(i), gapAt(i + 1)].filter((g) => g > 0);
+  const out: GapGuide[] = [];
+  for (let k = 1; k < all.length; k++) {
+    const g = gapAt(k);
+    if (!(g > 0) || !mine.some((m) => Math.abs(m - g) < 0.75)) continue;
+    const a = all[k - 1];
+    const b = all[k];
+    const across = axis === 'x' ? (Math.max(a.y, b.y) + Math.min(a.y + a.h, b.y + b.h)) / 2 : (Math.max(a.x, b.x) + Math.min(a.x + a.w, b.x + b.w)) / 2;
+    out.push({ axis, from: hi(a, axis), to: lo(b, axis), at: across });
+  }
+  return out.length > 1 ? out : [];
 }
 
 /**
