@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Scissors } from 'lucide-react';
 import type {
   BrushElement,
   CanvasFont,
@@ -408,8 +409,34 @@ export const ImageView = memo(function ImageView({ el }: ElProps<ImageElement>) 
   );
 });
 
-export const NoteView = memo(function NoteView({ docId, el, editing, pageIndex }: ElProps<NoteElement>) {
+/** Where the slicer can cut a note: between its blocks (offsets from the note's top, by block index). */
+function useCutLines(ref: React.RefObject<HTMLDivElement>, on: boolean, blocks: number): { index: number; top: number }[] {
+  const [lines, setLines] = useState<{ index: number; top: number }[]>([]);
+  useLayoutEffect(() => {
+    const n = ref.current;
+    if (!on || !n) return setLines([]);
+    const rows = [...n.querySelectorAll<HTMLElement>(':scope > .note-editor > .block')];
+    const out: { index: number; top: number }[] = [];
+    for (let i = 1; i < rows.length; i++) {
+      const prev = rows[i - 1];
+      const cur = rows[i];
+      out.push({ index: i, top: (prev.offsetTop + prev.offsetHeight + cur.offsetTop) / 2 });
+    }
+    setLines(out);
+  }, [on, blocks, ref]);
+  return lines;
+}
+
+export const NoteView = memo(function NoteView({
+  docId,
+  el,
+  editing,
+  pageIndex,
+  slicing,
+  onSlice,
+}: ElProps<NoteElement> & { slicing?: boolean; onSlice?: (index: number, top: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const cuts = useCutLines(ref, !!slicing, el.blocks.length);
   const heightRef = useRef(el.h);
   heightRef.current = el.h;
   useEffect(() => {
@@ -428,13 +455,26 @@ export const NoteView = memo(function NoteView({ docId, el, editing, pageIndex }
   return (
     <div
       ref={ref}
-      className={`el el-note${editing ? ' editing' : ''}`}
+      className={`el el-note${editing ? ' editing' : ''}${el.shadow ? ` note-shadow-${el.shadow}` : ''}${el.border && el.border !== 'none' ? ` note-border-${el.border}` : ''}${slicing ? ' slicing' : ''}`}
       data-el-id={el.id}
-      style={{ left: el.x, top: el.y, width: el.w, background: el.background }}
+      style={{ left: el.x, top: el.y, width: el.w, background: el.background, borderRadius: el.radius }}
       data-editor-scope=""
     >
       {pageIndex !== undefined && <div className="note-badge">{pageIndex + 1}</div>}
       <NoteEditor docId={docId} noteId={el.id} readOnly={!editing} />
+      {cuts.map((c) => (
+        <button
+          key={c.index}
+          className="note-cut"
+          style={{ top: c.top }}
+          title="Split the note here"
+          aria-label={`Split the note before block ${c.index + 1}`}
+          onPointerDown={(e) => (e.stopPropagation(), e.preventDefault())}
+          onClick={(e) => (e.stopPropagation(), onSlice?.(c.index, c.top))}
+        >
+          <Scissors size={14} />
+        </button>
+      ))}
     </div>
   );
 });

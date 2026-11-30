@@ -141,6 +141,8 @@ export function Edgeless({ docId }: { docId: string }) {
   const [guides, setGuides] = useState<Guide[]>([]);
   // double-clicking a group lets you pick what's inside it until you click elsewhere
   const [insideGroup, setInsideGroup] = useState<string | null>(null);
+  // the note the slicer is cutting (split lines show between its blocks)
+  const [slicing, setSlicing] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [renameFrame, setRenameFrame] = useState<FrameElement | GroupElement | null>(null);
   const [presenting, setPresenting] = useState<number | null>(null);
@@ -316,6 +318,7 @@ export function Edgeless({ docId }: { docId: string }) {
     if (presenting !== null) return;
     if (editing && target.closest(`[data-el-id="${editing}"]`)) return;
     if (editing) stopEditing();
+    if (slicing && !target.closest('.note-cut')) setSlicing(null);
     // suppress the compatibility mousedown so it doesn't move focus to <body> right after
     // we focus a note/text we're about to edit (and so canvas drags never select page text)
     e.preventDefault();
@@ -719,6 +722,7 @@ export function Edgeless({ docId }: { docId: string }) {
       const inField = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
       if (e.key === 'Escape') {
         if (presenting !== null) return setPresenting(null);
+        if (slicing) return setSlicing(null);
         if (editing) return stopEditing();
         setSelection([]);
         setTool('select');
@@ -868,7 +872,7 @@ export function Edgeless({ docId }: { docId: string }) {
       window.removeEventListener('cut', copyOrCut);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, editing, presenting, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
+  }, [docId, editing, presenting, slicing, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
 
   const addImage = async (file: File, mx: number, my: number) => {
     // the bytes go to the file store; the element only references them
@@ -910,6 +914,30 @@ export function Edgeless({ docId }: { docId: string }) {
     if (!blocks.length) return;
     historyBoundary(docId);
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
+  };
+
+  /* ---------- note slicer ---------- */
+
+  /** Split a note before block `index`: the rest becomes a new note just below, next in page order. */
+  const sliceNote = (noteId: string, index: number, top: number) => {
+    const note = byIdRef.current.get(noteId);
+    if (note?.type !== 'note' || index <= 0 || index >= note.blocks.length) return;
+    const id = uid();
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      const i = d.elements.findIndex((x) => x.id === noteId);
+      const n = d.elements[i];
+      if (n?.type !== 'note') return;
+      const rest = n.blocks.splice(index);
+      const { id: _old, blocks: _b, ...look } = n;
+      d.elements.splice(i + 1, 0, { ...look, id, blocks: rest, y: n.y + top + 32, h: Math.max(60, n.h - top) });
+      if (d.pageOrder) {
+        const at = d.pageOrder.indexOf(noteId);
+        if (at >= 0) d.pageOrder.splice(at + 1, 0, id);
+      }
+    });
+    setSlicing(null);
+    setSelection([id]);
   };
 
   /* ---------- groups, locking, deleting ---------- */
@@ -1073,7 +1101,16 @@ export function Edgeless({ docId }: { docId: string }) {
           const common = { docId, editing: editing === el.id, onDoneEditing: stopEditing };
           switch (el.type) {
             case 'note':
-              return <NoteView key={el.id} el={el} {...common} pageIndex={el.inPage ? pageNotes.indexOf(el.id) : undefined} />;
+              return (
+                <NoteView
+                  key={el.id}
+                  el={el}
+                  {...common}
+                  pageIndex={el.inPage ? pageNotes.indexOf(el.id) : undefined}
+                  slicing={slicing === el.id}
+                  onSlice={(i, top) => sliceNote(el.id, i, top)}
+                />
+              );
             case 'shape':
               return <ShapeView key={el.id} el={el} {...common} />;
             case 'text':
@@ -1145,6 +1182,8 @@ export function Edgeless({ docId }: { docId: string }) {
               onLock={(on) => setLocked(selection, on)}
               onGroup={() => group(selection)}
               onUngroup={() => ungroup(selection)}
+              onSlice={(id) => setSlicing((s) => (s === id ? null : id))}
+              slicing={slicing}
               onLabel={() => {
                 const c = selected[0];
                 if (c?.type === 'connector') {

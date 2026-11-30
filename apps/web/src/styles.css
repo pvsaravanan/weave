@@ -6232,3 +6232,110 @@ html.is-grabbing * {
   opacity: 0;
   cursor: pointer;
 }
+
+/* ---------- whiteboard: note styles and slicer ---------- */
+/* the default ("float") is the .el-note shadow */
+.note-shadow-none {
+  box-shadow: none;
+}
+.el-note.note-shadow-box,
+.note-style-sample.note-shadow-box {
+  box-shadow: 0 0 0 1px var(--border-strong), 3px 3px 0 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+.el-note.note-shadow-paper,
+.note-style-sample.note-shadow-paper {
+  box-shadow: 0 0 0 1px var(--border), 0 4px 0 -1px var(--bg), 0 4px 0 0 var(--border), 0 8px 0 -1px var(--bg), 0 8px 0 0 var(--border);
+}
+.el-note.note-shadow-sticker,
+.note-style-sample.note-shadow-sticker {
+  box-shadow: 0 1px 1px rgba(15, 15, 30, 0.08), 0 10px 18px -6px rgba(15, 15, 30, 0.28);
+}
+.note-style-sample.note-shadow-float {
+  box-shadow: 0 0 0 1px var(--border), 0 4px 12px rgba(15, 15, 30, 0.1);
+}
+.note-style-sample.note-shadow-none {
+  box-shadow: 0 0 0 1px var(--border);
+}
+.el-note.note-border-solid {
+  outline: 1.5px solid var(--border-strong);
+}
+.el-note.note-border-dash {
+  outline: 1.5px dashed var(--border-strong);
+}
+.el-note.note-border-dot {
+  outline: 2px dotted var(--border-strong);
+}
+.note-style-menu {
+  min-width: 260px;
+}
+.note-style-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  padding: 0 6px 6px;
+}
+.note-style-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.note-style-option:hover {
+  background: var(--bg-hover);
+}
+.note-style-option.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.note-style-sample {
+  width: 28px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+.corner-sample {
+  width: 18px;
+  height: 18px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+.el-note.slicing {
+  outline: 1.5px dashed var(--accent);
+}
+.note-cut {
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  height: 18px;
+  margin-top: -9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  z-index: 3;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.note-cut::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.note-cut svg {
+  position: relative;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-sizing: content-box;
+}
+.note-cut:hover::before {
+  border-top-color: var(--accent);
+  border-top-style: solid;
+}

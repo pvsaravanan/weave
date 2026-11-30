@@ -12,6 +12,8 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  PanelTop,
+  Scissors,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -50,7 +52,7 @@ import {
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import { CANVAS_FONTS, CONNECTOR_CAPS, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
+import { CANVAS_FONTS, CONNECTOR_CAPS, NOTE_SHADOWS, type NoteElement, type NoteShadow, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
 import { FONT_LABELS, connectorCaps, connectorMode, textCss } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
@@ -459,6 +461,57 @@ export function LineStyleButton({
   );
 }
 
+const SHADOW_LABEL: Record<NoteShadow, string> = { none: 'None', box: 'Box', float: 'Float', paper: 'Paper', sticker: 'Sticker' };
+
+/** A note's shadow, border and corners. */
+function NoteStyleControls({ note, patchAll }: { note: NoteElement; patchAll: (p: Record<string, unknown>) => void }) {
+  const border = note.border ?? 'none';
+  const radius = note.radius ?? 10;
+  return (
+    <MenuButton title="Note style" className="tb-btn" button={<PanelTop size={16} />}>
+      {(close) => (
+        <div className="menu note-style-menu">
+          <div className="menu-title">Shadow</div>
+          <div className="note-style-grid">
+            {NOTE_SHADOWS.map((s) => (
+              <button
+                key={s}
+                className={`note-style-option${(note.shadow ?? 'float') === s ? ' active' : ''}`}
+                onClick={() => patchAll({ shadow: s === 'float' ? undefined : s })}
+              >
+                <span className={`note-style-sample note-shadow-${s}`} />
+                {SHADOW_LABEL[s]}
+              </button>
+            ))}
+          </div>
+          <div className="menu-title">Border</div>
+          <div className="line-row">
+            {(['none', 'solid', 'dash', 'dot'] as const).map((b) => (
+              <button key={b} className={`line-option${border === b ? ' active' : ''}`} title={b} aria-label={`Border: ${b}`} onClick={() => patchAll({ border: b === 'none' ? undefined : b })}>
+                {b === 'none' ? (
+                  <span className="muted">None</span>
+                ) : (
+                  <svg width="36" height="12" viewBox="0 0 36 12">
+                    <line x1="3" y1="6" x2="33" y2="6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={b === 'dash' ? '5 4' : b === 'dot' ? '0 4' : undefined} />
+                  </svg>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="menu-title">Corners</div>
+          <div className="line-row">
+            {[0, 4, 10, 16, 24, 32].map((r) => (
+              <button key={r} className={`line-option${radius === r ? ' active' : ''}`} title={`${r}px`} onClick={() => (patchAll({ radius: r === 10 ? undefined : r }), close())}>
+                <span className="corner-sample" style={{ borderTopLeftRadius: Math.min(r, 14) }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </MenuButton>
+  );
+}
+
 /** Where an in-page note sits in page mode, with buttons to move it earlier / later there (z-order is separate). */
 function PageSectionButtons({ docId, noteId }: { docId: string; noteId: string }) {
   const order = useStore((s) => {
@@ -497,6 +550,8 @@ export function ElementToolbar({
   onGroup,
   onUngroup,
   onLabel,
+  onSlice,
+  slicing,
 }: {
   docId: string;
   selected: SurfaceElement[];
@@ -511,6 +566,8 @@ export function ElementToolbar({
   onGroup: () => void;
   onUngroup: () => void;
   onLabel: () => void;
+  onSlice: (noteId: string) => void;
+  slicing: string | null;
 }) {
   const movable = selected.filter((s) => s.type !== 'connector' && !s.locked);
   const ops = elementOps(docId);
@@ -659,6 +716,17 @@ export function ElementToolbar({
           >
             <FileText size={16} /> {'inPage' in first && first.inPage ? 'In page' : 'Canvas only'}
           </button>
+          <NoteStyleControls note={first as NoteElement} patchAll={patchAll} />
+          {selected.length === 1 && (first as NoteElement).blocks.length > 1 && (
+            <button
+              className={`tb-btn${slicing === first.id ? ' active' : ''}`}
+              title="Split the note (pick where)"
+              aria-pressed={slicing === first.id}
+              onClick={() => onSlice(first.id)}
+            >
+              <Scissors size={16} />
+            </button>
+          )}
           {selected.length === 1 && 'inPage' in first && first.inPage && <PageSectionButtons docId={docId} noteId={first.id} />}
         </>
       )}
