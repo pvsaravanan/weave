@@ -398,12 +398,35 @@ export const BrushView = memo(function BrushView({ el }: ElProps<BrushElement>) 
   );
 });
 
-export const FrameView = memo(function FrameView({ el }: ElProps<FrameElement>) {
+export const FrameView = memo(function FrameView({ docId, el, renaming, onDoneRenaming }: ElProps<FrameElement> & { renaming?: boolean; onDoneRenaming?: () => void }) {
   return (
     <div className="el el-frame" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, background: el.background }}>
-      <div className="frame-title" data-el-id={el.id}>
-        {el.title || 'Frame'}
-      </div>
+      {renaming ? (
+        <input
+          className="frame-title editing"
+          autoFocus
+          defaultValue={el.title}
+          aria-label="Frame name"
+          onFocus={(e) => e.currentTarget.select()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              if (e.key === 'Enter') elementOps(docId).patch(el.id, { title: e.currentTarget.value.trim() || el.title } as Partial<FrameElement>);
+              onDoneRenaming?.();
+            }
+          }}
+          onBlur={(e) => {
+            const v = e.currentTarget.value.trim();
+            if (v && v !== el.title) elementOps(docId).patch(el.id, { title: v } as Partial<FrameElement>);
+            onDoneRenaming?.();
+          }}
+        />
+      ) : (
+        <div className="frame-title" data-el-id={el.id} title="Double-click to rename">
+          {el.title || 'Frame'}
+        </div>
+      )}
     </div>
   );
 });

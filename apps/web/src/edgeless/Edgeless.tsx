@@ -33,7 +33,7 @@ import {
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
 import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
-import { MainToolbar, ElementToolbar, ZoomBar, type Tool } from './Toolbars';
+import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type Tool } from './Toolbars';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
 import { addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
@@ -159,6 +159,12 @@ export function Edgeless({ docId }: { docId: string }) {
   const [insideGroup, setInsideGroup] = useState<string | null>(null);
   // the note the slicer is cutting (split lines show between its blocks)
   const [slicing, setSlicing] = useState<string | null>(null);
+  const [renamingFrame, setRenamingFrame] = useState<string | null>(null);
+  // the frame tool: drag to size, or click to place a preset size
+  const [framePreset, setFramePreset] = useState<FramePreset>('free');
+  const presentBlack = useStore((s) => !!s.settings.presentBlack);
+  const presentHideBar = useStore((s) => !!s.settings.presentHideBar);
+  const frameOrder = useStore((s) => s.docs[docId]?.frameOrder);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [renameFrame, setRenameFrame] = useState<FrameElement | GroupElement | null>(null);
   const [presenting, setPresenting] = useState<number | null>(null);
@@ -283,7 +289,8 @@ export function Edgeless({ docId }: { docId: string }) {
       setEditing(el.id);
       setSelection([el.id]);
     } else if (el.type === 'frame') {
-      setRenameFrame(el);
+      setSelection([el.id]);
+      setRenamingFrame(el.id);
     } else if (el.type === 'connector') {
       setEditing(el.id);
       setSelection([el.id]);
@@ -490,6 +497,15 @@ export function Edgeless({ docId }: { docId: string }) {
     } else if (tool === 'text') {
       createText(p);
       setTool('select');
+      return;
+    } else if (tool === 'frame' && framePreset !== 'free') {
+      const [w, h] = FRAME_PRESETS[framePreset];
+      const count = elements.filter((x) => x.type === 'frame').length;
+      const el: FrameElement = { id: uid(), type: 'frame', x: p[0] - w / 2, y: p[1] - h / 2, w, h, title: `Frame ${count + 1}`, background: 'var(--frame-bg)' };
+      historyBoundary(docId);
+      useStore.getState().updateDoc(docId, (d) => void d.elements.unshift(el));
+      setTool('select');
+      setSelection([el.id]);
       return;
     } else if (tool === 'shape' || tool === 'frame') {
       const id = uid();
@@ -1021,6 +1037,41 @@ export function Edgeless({ docId }: { docId: string }) {
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
   };
 
+  /* ---------- frames ---------- */
+
+  /** Give the selected frames a preset shape, keeping their width (and top-left corner). */
+  const resizeFrames = (preset: Exclude<FramePreset, 'free'>) => {
+    const [pw, ph] = FRAME_PRESETS[preset];
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      for (const x of d.elements) if (x.type === 'frame' && selectionRef.current.includes(x.id)) x.h = Math.round((x.w * ph) / pw);
+    });
+  };
+
+  /** Frames in presentation order: the saved order first, then any others as they are on the canvas. */
+  const presentFrames = useMemo(() => {
+    const all = elements.filter((e): e is FrameElement => e.type === 'frame');
+    const order = (frameOrder ?? []).map((id) => all.find((f) => f.id === id)).filter((f): f is FrameElement => !!f);
+    return [...order, ...all.filter((f) => !order.includes(f))];
+  }, [elements, frameOrder]);
+
+  const moveFrameInOrder = (id: string, delta: -1 | 1) => {
+    const ids = presentFrames.map((f) => f.id);
+    const i = ids.indexOf(id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    useStore.getState().updateDoc(docId, (d) => void (d.frameOrder = ids), { touch: false });
+    if (presenting !== null) setPresenting(j);
+  };
+
+  const toggleFullscreen = () => {
+    const c = containerRef.current;
+    if (!c) return;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void c.requestFullscreen?.().catch(() => toast('Full screen isn’t available here'));
+  };
+
   /* ---------- fast creation ---------- */
 
   /** Quick-connect: a matching element next to `id` (in a direction), joined by a connector. */
@@ -1313,7 +1364,7 @@ export function Edgeless({ docId }: { docId: string }) {
 
   /* ---------- presentation ---------- */
 
-  const frames = elements.filter((e): e is FrameElement => e.type === 'frame');
+  const frames = presentFrames;
   const vpBeforePresent = useRef<Viewport | null>(null);
   useEffect(() => {
     if (presenting === null) {
@@ -1357,7 +1408,7 @@ export function Edgeless({ docId }: { docId: string }) {
   return (
     <div
       ref={containerRef}
-      className={`edgeless tool-${tool}${presenting !== null ? ' presenting' : ''}`}
+      className={`edgeless tool-${tool}${presenting !== null ? ' presenting' : ''}${presenting !== null && presentBlack ? ' present-black' : ''}${presenting !== null && presentHideBar ? ' present-autohide' : ''}`}
       data-canvas-theme={canvasTheme}
       onPointerDown={onPointerDown}
       onDragOver={(e) => e.preventDefault()}
@@ -1399,7 +1450,7 @@ export function Edgeless({ docId }: { docId: string }) {
             case 'brush':
               return <BrushView key={el.id} el={el} {...common} />;
             case 'frame':
-              return <FrameView key={el.id} el={el} {...common} />;
+              return <FrameView key={el.id} el={el} {...common} renaming={renamingFrame === el.id} onDoneRenaming={() => setRenamingFrame(null)} />;
             case 'image':
               return <ImageView key={el.id} el={el} {...common} />;
             case 'sticker':
@@ -1527,7 +1578,8 @@ export function Edgeless({ docId }: { docId: string }) {
                 useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
                 setSelection(copies.filter((c) => !c.groupId).map((c) => c.id));
               }}
-              onRename={(f) => setRenameFrame(f)}
+              onRename={(f) => setRenamingFrame(f.id)}
+              onFramePreset={(p) => resizeFrames(p)}
               onRenameGroup={(g) => setRenameFrame(g)}
               onArrange={arrange}
             />
@@ -1543,6 +1595,8 @@ export function Edgeless({ docId }: { docId: string }) {
             setConnectorMode={setConnectorTool}
             marker={marker}
             setMarker={setMarker}
+            framePreset={framePreset}
+            setFramePreset={setFramePreset}
             onInsertTemplate={insertTemplate}
             onInsertSticker={insertSticker}
           />
@@ -1552,6 +1606,18 @@ export function Edgeless({ docId }: { docId: string }) {
             onReset={() => zoomAt(1 / vp.zoom)}
             onFit={() => fitTo(contentBounds())}
             onPresent={frames.length ? () => setPresenting(0) : undefined}
+            frameOrder={
+              frames.length > 1 ? (
+                <FrameOrderButton
+                  frames={frames}
+                  current={null}
+                  onJump={(i) => fitTo(frames[i], 60, 2)}
+                  onMove={moveFrameInOrder}
+                  black={presentBlack}
+                  hideBar={presentHideBar}
+                />
+              ) : null
+            }
           />
         </>
       )}
@@ -1566,6 +1632,15 @@ export function Edgeless({ docId }: { docId: string }) {
           <button className="btn sm" onClick={() => setPresenting((i) => (i ?? 0) + 1)}>
             Next ›
           </button>
+          <FrameOrderButton
+            frames={frames}
+            current={presenting}
+            onJump={(i) => setPresenting(i)}
+            onMove={moveFrameInOrder}
+            black={presentBlack}
+            hideBar={presentHideBar}
+            onFullscreen={toggleFullscreen}
+          />
           <button className="btn sm" onClick={() => setPresenting(null)}>
             Exit
           </button>

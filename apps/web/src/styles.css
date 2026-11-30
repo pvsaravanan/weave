@@ -6562,3 +6562,81 @@ html.is-grabbing * {
 .quick-connect.left svg {
   transform: rotate(180deg);
 }
+
+/* ---------- whiteboard: frames and presenting ---------- */
+input.frame-title.editing {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  pointer-events: auto;
+  min-width: 120px;
+}
+.sub-toolbar button.text {
+  width: auto;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.edgeless.present-black {
+  background: #000 !important;
+}
+.edgeless.present-black .el:not(.el-frame):not(.el-frame *) {
+  filter: none;
+}
+.edgeless.present-autohide .present-bar {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+  transition: opacity 0.18s, transform 0.18s;
+}
+.edgeless.present-autohide .present-bar:hover,
+.edgeless.present-autohide .present-bar:focus-within {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.frame-order {
+  width: 260px;
+}
+.frame-order-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0 4px 4px;
+}
+.frame-order-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.frame-order-row.current {
+  background: var(--accent-soft);
+}
+.frame-order-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+}
+.frame-order-name:hover {
+  background: var(--bg-hover);
+}
+.frame-order-n {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-size: 11px;
+  color: var(--text-2);
+}

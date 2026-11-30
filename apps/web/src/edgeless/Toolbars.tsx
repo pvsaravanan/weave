@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  ListOrdered,
   ArrowRightFromLine,
   ArrowLeftFromLine,
   Highlighter,
@@ -77,6 +78,10 @@ const ALIGN: { how: Alignment; label: string; icon: React.ComponentType<{ size?:
   { how: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal },
 ];
 
+/** Frame sizes for the frame tool and the frame toolbar. */
+export const FRAME_PRESETS = { '1:1': [600, 600], '4:3': [800, 600], '16:9': [960, 540], '2:1': [960, 480] } as const;
+export type FramePreset = 'free' | keyof typeof FRAME_PRESETS;
+
 export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'brush' | 'highlighter' | 'eraser' | 'connector' | 'frame' | 'mindmap';
 
 const SHAPES: { kind: ShapeKind; icon: React.ComponentType<{ size?: number | string }>; label: string }[] = [
@@ -112,6 +117,8 @@ export function MainToolbar({
   setConnectorMode,
   marker,
   setMarker,
+  framePreset,
+  setFramePreset,
   onInsertTemplate,
   onInsertSticker,
 }: {
@@ -125,6 +132,8 @@ export function MainToolbar({
   setConnectorMode: (m: ConnectorMode) => void;
   marker: { color: string; width: number };
   setMarker: (b: { color: string; width: number }) => void;
+  framePreset: FramePreset;
+  setFramePreset: (p: FramePreset) => void;
   onInsertTemplate: (t: Template) => void;
   onInsertSticker: (sticker: string) => void;
 }) {
@@ -165,6 +174,15 @@ export function MainToolbar({
           {INK.map((c) => (
             <button key={c} className={brush.color === c ? 'active' : ''} onClick={() => setBrush({ ...brush, color: c })}>
               <span className="swatch" style={{ background: c }} />
+            </button>
+          ))}
+        </div>
+      )}
+      {tool === 'frame' && (
+        <div className="sub-toolbar">
+          {(['free', ...Object.keys(FRAME_PRESETS)] as FramePreset[]).map((p) => (
+            <button key={p} className={`text${framePreset === p ? ' active' : ''}`} title={p === 'free' ? 'Drag to any size' : `Click to place ${p}`} onClick={() => setFramePreset(p)}>
+              {p === 'free' ? 'Free' : p}
             </button>
           ))}
         </div>
@@ -313,15 +331,18 @@ export function ZoomBar({
   onReset,
   onFit,
   onPresent,
+  frameOrder,
 }: {
   zoom: number;
   onZoom: (f: number) => void;
   onReset: () => void;
   onFit: () => void;
   onPresent?: () => void;
+  frameOrder?: React.ReactNode;
 }) {
   return (
     <div className="edgeless-ui zoom-bar">
+      {frameOrder}
       {onPresent && (
         <button title="Present frames" onClick={onPresent}>
           <Presentation size={16} />
@@ -639,6 +660,56 @@ function MindmapControls({ map, patchAll }: { map: MindmapElement; patchAll: (p:
   );
 }
 
+/** The frames in presentation order: reorder them, jump to one, and presentation settings. */
+export function FrameOrderButton({
+  frames,
+  current,
+  onJump,
+  onMove,
+  black,
+  hideBar,
+  onFullscreen,
+}: {
+  frames: FrameElement[];
+  current: number | null;
+  onJump: (i: number) => void;
+  onMove: (id: string, delta: -1 | 1) => void;
+  black: boolean;
+  hideBar: boolean;
+  onFullscreen?: () => void;
+}) {
+  const set = useStore.getState().setSettings;
+  return (
+    <MenuButton title="Frames and presentation settings" className={current === null ? undefined : 'btn sm'} button={<ListOrdered size={16} />} align="end">
+      {(close) => (
+        <div className="menu frame-order" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="menu-title">Presentation order</div>
+          <div className="frame-order-list">
+            {frames.map((f, i) => (
+              <div key={f.id} className={`frame-order-row${current === i ? ' current' : ''}`}>
+                <button className="frame-order-name" onClick={() => (onJump(i), close())}>
+                  <span className="frame-order-n">{i + 1}</span>
+                  <span className="truncate">{f.title || 'Frame'}</span>
+                </button>
+                <button className="icon-btn sm" title="Earlier" aria-label={`Move ${f.title} earlier`} disabled={i === 0} onClick={() => onMove(f.id, -1)}>
+                  <ArrowUp size={14} />
+                </button>
+                <button className="icon-btn sm" title="Later" aria-label={`Move ${f.title} later`} disabled={i === frames.length - 1} onClick={() => onMove(f.id, 1)}>
+                  <ArrowDown size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="menu-divider" />
+          <MenuItem label="Black background" checked={black} onClick={() => set({ presentBlack: !black || undefined })} />
+          <MenuItem label="Hide the slide bar until hovered" checked={hideBar} onClick={() => set({ presentHideBar: !hideBar || undefined })} />
+          {onFullscreen && <MenuItem icon={Maximize} label="Full screen" onClick={() => (onFullscreen(), close())} />}
+        </div>
+      )}
+    </MenuButton>
+  );
+}
+
 const SHADOW_LABEL: Record<NoteShadow, string> = { none: 'None', box: 'Box', float: 'Float', paper: 'Paper', sticker: 'Sticker' };
 
 /** A note's shadow, border and corners. */
@@ -721,6 +792,7 @@ export function ElementToolbar({
   onDelete,
   onDuplicate,
   onRename,
+  onFramePreset,
   onRenameGroup,
   onArrange,
   locked,
@@ -738,6 +810,7 @@ export function ElementToolbar({
   onDuplicate: () => void;
   onRename: (f: FrameElement) => void;
   onRenameGroup: (g: GroupElement) => void;
+  onFramePreset: (p: keyof typeof FRAME_PRESETS) => void;
   onArrange: (how: Alignment | 'distribute-x' | 'distribute-y' | 'tidy') => void;
   locked: boolean;
   onLock: (locked: boolean) => void;
@@ -911,9 +984,18 @@ export function ElementToolbar({
       )}
       {only === 'frame' && (
         <>
-          <button className="tb-btn" title="Rename" onClick={() => onRename(first as FrameElement)}>
+          <button className="tb-btn" title="Rename (double-click the title)" onClick={() => onRename(first as FrameElement)}>
             <Pencil size={16} />
           </button>
+          <MenuButton title="Size" className="tb-btn text" button={<span>Size</span>}>
+            {(close) => (
+              <div className="menu">
+                {(Object.keys(FRAME_PRESETS) as (keyof typeof FRAME_PRESETS)[]).map((p) => (
+                  <MenuItem key={p} label={p} onClick={() => (onFramePreset(p), close())} />
+                ))}
+              </div>
+            )}
+          </MenuButton>
           <ColorButton label="Background" value={(first as FrameElement).background} colors={['var(--frame-bg)', ...FILLS.slice(1)]} onPick={(c) => patchAll({ background: c })} />
         </>
       )}
