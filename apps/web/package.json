@@ -16,7 +16,10 @@
     "@weave/core": "*",
     "@weave/model": "*",
     "@weave/store": "*",
+    "emojibase-data": "16.0.3",
+    "katex": "0.16.47",
     "lucide-react": "0.441.0",
+    "mermaid": "11.17.2",
     "pdfjs-dist": "5.4.624",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -24,6 +27,7 @@
     "zustand": "4.5.5"
   },
   "devDependencies": {
+    "@types/katex": "0.16.7",
     "@types/react": "18.3.11",
     "@types/react-dom": "18.3.0",
     "@vitejs/plugin-react": "4.7.0",

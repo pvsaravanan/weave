@@ -4,7 +4,6 @@ import {
   CalendarDays,
   ChevronDown,
   FilePlus2,
-  FileText,
   Files,
   Folder,
   Import,
@@ -20,6 +19,7 @@ import {
   PlusCircle,
   HelpCircle,
 } from 'lucide-react';
+import { DocIcon } from './DocIcon';
 import { WEAVE_MARK_PATH, WEAVE_WORDMARK_PATH, WEAVE_WORDMARK_WIDTH } from './logoPath';
 import { useStore, newBlock } from '@weave/store/store';
 import { databaseFromGrid } from '@weave/core/database';
@@ -96,7 +96,7 @@ export function Sidebar({ onSearch, onSettings }: { onSearch: () => void; onSett
 
   const docLink = (d: (typeof docs)[number]) => (
     <NavLink key={d.id} to={`/doc/${d.id}`} className="nav-item sub">
-      {d.mode === 'edgeless' ? <Presentation size={16} /> : <FileText size={16} />}
+      <DocIcon doc={d} size={16} />
       <span className="truncate">{d.title || 'Untitled'}</span>
     </NavLink>
   );

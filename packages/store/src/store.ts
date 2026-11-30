@@ -628,7 +628,8 @@ function remapImportedDoc(
           blocks: e.blocks.map((b) => {
             let nb = b.docId ? { ...b, docId: known.has(b.docId) ? map(b.docId) : b.docId } : b;
             // imported content is untrusted: clean rich text, table cells and URLs before anything renders them
-            if (nb.type !== 'code' && typeof nb.text === 'string') nb = { ...nb, text: sanitizeStoredHtml(nb.text) };
+            // code and equations hold source text (not HTML), so they are left as they are
+            if (nb.type !== 'code' && nb.type !== 'equation' && typeof nb.text === 'string') nb = { ...nb, text: sanitizeStoredHtml(nb.text) };
             if (nb.rows) nb = { ...nb, rows: nb.rows.map((row) => row.map((c) => (typeof c === 'string' ? sanitizeStoredHtml(c) : ''))) };
             if (nb.type === 'bookmark') nb = { ...nb, url: safeUrl(nb.url, 'link') };
             if (nb.type === 'image') nb = { ...nb, src: safeUrl(nb.src, 'image') };

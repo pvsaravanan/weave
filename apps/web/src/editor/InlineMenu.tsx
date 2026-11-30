@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FilePlus2, FileText, Presentation } from 'lucide-react';
+import { FilePlus2 } from 'lucide-react';
 import { useEditorUI } from './ui';
 import { filterCommands, type Command } from './commands';
 import { useStore, newBlock } from '@weave/store/store';
@@ -9,6 +9,7 @@ import { caretOffset, deleteBeforeCaret, focusBlock, normalizeHtml } from './car
 import { defaultActive } from './mention';
 import { escapeHtml } from '@weave/core/html';
 import { usePointerHover } from '../components/usePointerHover';
+import { docIconComponent } from '../components/DocIcon';
 
 interface Item {
   key: string;
@@ -81,7 +82,7 @@ export function InlineMenu() {
         key: d.id,
         label: d.title || 'Untitled',
         group: 'Link to doc',
-        icon: d.mode === 'edgeless' ? Presentation : FileText,
+        icon: docIconComponent(d),
         pick: () => link(d.id),
       }));
     matches.push({

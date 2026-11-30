@@ -10,6 +10,8 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { Toasts, toast } from './components/ui';
 import { InlineMenu } from './editor/InlineMenu';
 import { FormatToolbar } from './editor/FormatToolbar';
+import { InlineMathEditor } from './editor/MathBlocks';
+import { FootnoteEditor } from './editor/Footnotes';
 import { DocPage } from './pages/DocPage';
 import { AllDocsPage, CollectionPage, TagPage, TagsPage, TrashPage } from './pages/ListPages';
 
@@ -92,6 +94,8 @@ function Shell() {
       {settings && <SettingsDialog initialTab={settings} onClose={() => setSettings(null)} />}
       <InlineMenu />
       <FormatToolbar />
+      <InlineMathEditor />
+      <FootnoteEditor />
       <Toasts />
     </div>
   );

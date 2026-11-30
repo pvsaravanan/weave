@@ -20,6 +20,7 @@ import {
   Presentation,
   Printer,
   RotateCcw,
+  Smile,
   Star,
   Tag as TagIcon,
   Trash2,
@@ -30,7 +31,7 @@ import {
 import { useStore, docTitle, newBlock, newNote, setActiveDoc, consumeUndoNotice, historyBoundary } from '@weave/store/store';
 import { AttachmentsSection, CommentsSection } from '../editor/RecordExtras';
 import { pageNotes, elementOps } from '@weave/store/ops';
-import type { Doc } from '@weave/model/types';
+import type { Doc, DocIconData } from '@weave/model/types';
 import { NoteEditor } from '../editor/NoteEditor';
 import { Edgeless } from '../edgeless/Edgeless';
 import { focusBlock, focusEditable } from '../editor/caret';
@@ -45,6 +46,11 @@ import { SidebarToggle } from './PageHeader';
 import { RowProperties, dbMutator } from '../editor/DatabaseBlock';
 import type { Block as WBlock } from '@weave/model/types';
 import { isModeSwitch, wantsDocUndo } from '../editor/keys';
+import { DocIcon, IconGlyph, validIcon } from '../components/DocIcon';
+import { FindBar, openFindBar, useFindBar } from './FindInPage';
+import { FootnotesSection, numberFootnotes } from '../editor/Footnotes';
+import { IconPicker } from '../components/IconPicker';
+import { headingLevel } from '@weave/model/headings';
 
 /** Block to put the caret in once a journal draft has turned into an entry. */
 let pendingFocus: string | null = null;
@@ -97,11 +103,20 @@ export function DocPage() {
     return () => setActiveDoc(null);
   }, [docId]);
 
+  // the find bar belongs to one doc
+  useEffect(() => () => useFindBar.setState({ open: false }), [docId]);
+
   // undo / redo + mode switch
   useEffect(() => {
     if (!docId) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      // find in page (page mode; the whiteboard keeps the browser's own find)
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && useStore.getState().docs[docId]?.mode === 'page') {
+        e.preventDefault();
+        openFindBar();
+        return;
+      }
       // in a field that isn't part of the doc (comment draft, search, formula…), let the browser undo the typing
       if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && !wantsDocUndo(e.target)) return;
       if (mod && e.key.toLowerCase() === 'z') {
@@ -198,7 +213,7 @@ function DocHeader({ doc }: { doc: Doc }) {
     <header className="page-header doc-header">
       <SidebarToggle />
       <div className="breadcrumb truncate">
-        {doc.journal && <CalendarDays size={15} />}
+        {validIcon(doc.icon) ? <DocIcon doc={doc} size={15} /> : doc.journal && <CalendarDays size={15} />}
         <span className="truncate">{doc.title || 'Untitled'}</span>
       </div>
       <div className="mode-switch" role="tablist" title="Switch mode (⌥S)">
@@ -328,11 +343,15 @@ function PageView({ doc }: { doc: Doc }) {
   const notes = pageNotes(doc);
   const full = doc.fullWidth ?? fullWidthDefault;
   const readOnly = doc.trashed;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // footnote numbers follow reading order across the whole page (after every block has rendered)
+  useEffect(() => numberFootnotes(scrollRef.current?.querySelector('.page-content') ?? null));
 
   return (
     <div className="page-wrap">
       {doc.journal && <JournalCalendar day={doc.journal} />}
-      <div className="page-scroll" data-editor-scope="">
+      <FindBar docId={doc.id} scope={scrollRef} />
+      <div className="page-scroll" data-editor-scope="" ref={scrollRef}>
         <div className={`page-content${full ? ' full' : ''}`}>
           {doc.journal && <JournalStrip day={doc.journal} />}
           {doc.journal && <JournalEyebrow day={doc.journal} />}
@@ -367,6 +386,7 @@ function PageView({ doc }: { doc: Doc }) {
               <NoteEditor docId={doc.id} noteId={n.id} readOnly={readOnly} />
             </div>
           ))}
+          <FootnotesSection doc={doc} />
           <DocExtras doc={doc} readOnly={readOnly} />
           <Backlinks doc={doc} />
         </div>
@@ -392,7 +412,9 @@ function TitleEditor({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
     return n[0]?.blocks[0];
   };
   return (
-    <textarea
+    <>
+      <DocIconControl doc={doc} readOnly={readOnly} />
+      <textarea
       ref={ref}
       className="doc-title"
       rows={1}
@@ -409,6 +431,35 @@ function TitleEditor({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
         }
       }}
     />
+    </>
+  );
+}
+
+/** The doc's icon above the title (click to change or remove), or a hover button to add one. */
+function DocIconControl({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const setIcon = (icon: DocIconData | undefined) => useStore.getState().updateDoc(doc.id, (d) => void (d.icon = icon));
+  const icon = validIcon(doc.icon);
+  if (readOnly && !icon) return null;
+  return (
+    <div className="doc-icon-row">
+      {icon ? (
+        <button
+          className="doc-icon-big"
+          title={readOnly ? undefined : 'Change icon'}
+          aria-label="Change icon"
+          disabled={readOnly}
+          onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}
+        >
+          <IconGlyph icon={icon} size={icon.type === 'emoji' ? 56 : 48} />
+        </button>
+      ) : (
+        <button className="doc-icon-add" onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}>
+          <Smile size={15} /> Add icon
+        </button>
+      )}
+      {anchor && <IconPicker anchor={anchor} current={icon} onPick={setIcon} onRemove={() => setIcon(undefined)} onClose={() => setAnchor(null)} />}
+    </div>
   );
 }
 
@@ -512,7 +563,7 @@ function Backlinks({ doc }: { doc: Doc }) {
       </div>
       {links.map((d) => (
         <Link key={d.id} to={`/doc/${d.id}`} className="backlink">
-          {d.mode === 'edgeless' ? <Presentation size={15} /> : <FileText size={15} />}
+          <DocIcon doc={d} size={15} />
           {d.title || 'Untitled'}
         </Link>
       ))}
@@ -522,7 +573,7 @@ function Backlinks({ doc }: { doc: Doc }) {
 
 function Outline({ doc }: { doc: Doc }) {
   const headings = pageNotes(doc).flatMap((n) =>
-    n.blocks.filter((b) => b.type === 'h1' || b.type === 'h2' || b.type === 'h3').map((b) => ({ ...b, noteId: n.id })),
+    n.blocks.filter((b) => headingLevel(b.type) > 0).map((b) => ({ ...b, noteId: n.id })),
   );
   return (
     <aside className="outline">

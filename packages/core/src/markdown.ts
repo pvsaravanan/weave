@@ -1,13 +1,18 @@
 import type { Block, Doc } from '@weave/model/types';
 import { pageNotes } from '@weave/model/pageNotes';
+import { headingLevel, headingType } from '@weave/model/headings';
 import { escapeHtml } from './html';
 import { uid } from './id';
 import { databaseFromGrid, databaseToMd } from './database';
-import { htmlToText, sanitizeInline } from './html';
+import { footnoteHtml, htmlToText, inlineMathHtml, sanitizeInline } from './html';
 
 /* ---------- inline ---------- */
 
-export function inlineHtmlToMd(html: string, titleOf: (id: string) => string = () => 'Untitled'): string {
+/**
+ * Inline HTML → Markdown. Footnotes are numbered into `footnotes` (their text is pushed there and
+ * the reference becomes [^n]); without a collector a footnote's text is kept inline in brackets.
+ */
+export function inlineHtmlToMd(html: string, titleOf: (id: string) => string = () => 'Untitled', footnotes?: string[]): string {
   if (!html) return '';
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
@@ -45,6 +50,12 @@ export function inlineHtmlToMd(html: string, titleOf: (id: string) => string = (
           break;
         case 'SPAN':
           if (el.classList.contains('doc-ref')) s += `[[${titleOf(el.dataset.docId ?? '')}]]`;
+          else if (el.classList.contains('inline-math')) s += `$${el.getAttribute('data-latex') ?? ''}$`;
+          else if (el.classList.contains('footnote-ref')) {
+            const note = el.getAttribute('data-note') ?? '';
+            if (footnotes) s += `[^${footnotes.push(note)}]`;
+            else if (note) s += ` [${note}]`;
+          }
           else s += inner;
           break;
         default:
@@ -56,14 +67,23 @@ export function inlineHtmlToMd(html: string, titleOf: (id: string) => string = (
   return walk(tpl.content);
 }
 
-export function inlineMdToHtml(md: string, resolveTitle?: (title: string) => string | undefined): string {
+export function inlineMdToHtml(md: string, resolveTitle?: (title: string) => string | undefined, footnotes?: Map<string, string>): string {
   const codes: string[] = [];
   let s = md.replace(/`([^`]+)`/g, (_, c) => {
     codes.push(c);
     return `\u0000${codes.length - 1}\u0000`;
   });
+  // $inline math$, Pandoc-style: no space just inside the $ signs and no digit right after the
+  // closing one, so prices like "$5 and $10" stay text; \$ is a literal dollar
+  const maths: string[] = [];
+  s = s.replace(/(^|[^\\$])\$([^$\s](?:[^$]*[^$\s])?)\$(?!\d)/g, (_, pre, latex) => {
+    maths.push(latex);
+    return `${pre}\u0002${maths.length - 1}\u0002`;
+  });
   s = escapeHtml(s.replace(/\\([*_`~[\]])/g, (_, c) => `\u0001${c.charCodeAt(0)}\u0001`));
   s = s
+    // [^id] → a footnote, when the document defines it ([^id]: text)
+    .replace(/\[\^([^\]\s]+)\]/g, (m, id) => (footnotes?.has(id) ? footnoteHtml(footnotes.get(id)!) : m))
     .replace(/\[\[([^\]]+)\]\]/g, (m, t) => {
       const id = resolveTitle?.(t);
       return id ? `<span class="doc-ref" data-doc-id="${id}" contenteditable="false">${t}</span>` : m;
@@ -78,27 +98,27 @@ export function inlineMdToHtml(md: string, resolveTitle?: (title: string) => str
     .replace(/(^|[^\w])_([^_\s][^_]*)_/g, '$1<i>$2</i>');
   s = s.replace(/\u0001(\d+)\u0001/g, (_, c) => escapeHtml(String.fromCharCode(Number(c))));
   s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${escapeHtml(codes[Number(i)])}</code>`);
+  s = s.replace(/\u0002(\d+)\u0002/g, (_, i) => inlineMathHtml(maths[Number(i)]));
   return s;
 }
 
 /* ---------- blocks ---------- */
 
-export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string): string {
+export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string, footnotes?: string[]): string {
   const lines: string[] = [];
   let num = 0;
   for (const b of blocks) {
     const pad = '  '.repeat(b.indent ?? 0);
-    const t = b.type === 'code' ? b.text : inlineHtmlToMd(b.text, titleOf);
+    const t = b.type === 'code' || b.type === 'equation' ? b.text : inlineHtmlToMd(b.text, titleOf, footnotes);
     if (b.type !== 'numbered') num = 0;
     switch (b.type) {
       case 'h1':
-        lines.push(`# ${t}`, '');
-        break;
       case 'h2':
-        lines.push(`## ${t}`, '');
-        break;
       case 'h3':
-        lines.push(`### ${t}`, '');
+      case 'h4':
+      case 'h5':
+      case 'h6':
+        lines.push(`${'#'.repeat(headingLevel(b.type))} ${t}`, '');
         break;
       case 'bulleted':
         lines.push(`${pad}- ${t}`);
@@ -122,6 +142,9 @@ export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string): s
       case 'divider':
         lines.push('---', '');
         break;
+      case 'equation':
+        lines.push('$$', t, '$$', '');
+        break;
       case 'image':
         // stored and inline images have no web address to point at
         lines.push(`![${b.caption ?? ''}](${b.file || b.src?.startsWith('data:') ? 'embedded-image' : b.src ?? ''})`, '');
@@ -129,7 +152,7 @@ export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string): s
       case 'table': {
         const rows = b.rows ?? [];
         if (rows.length) {
-          const cell = (c: string) => inlineHtmlToMd(c, titleOf).replace(/\|/g, '\\|');
+          const cell = (c: string) => inlineHtmlToMd(c, titleOf, footnotes).replace(/\|/g, '\\|');
           lines.push('| ' + rows[0].map(cell).join(' | ') + ' |');
           lines.push('| ' + rows[0].map(() => '---').join(' | ') + ' |');
           rows.slice(1).forEach((r) => lines.push('| ' + r.map(cell).join(' | ') + ' |'));
@@ -161,8 +184,10 @@ export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string): s
 
 export function docToMd(doc: Doc, titleOf?: (id: string) => string): string {
   const notes = pageNotes(doc);
-  const body = notes.map((n) => blocksToMd(n.blocks, titleOf)).join('\n');
-  return `# ${doc.title || 'Untitled'}\n\n${body}`;
+  const footnotes: string[] = [];
+  const body = notes.map((n) => blocksToMd(n.blocks, titleOf, footnotes)).join('\n');
+  const defs = footnotes.length ? `\n${footnotes.map((f, i) => `[^${i + 1}]: ${f.replace(/\s*\n\s*/g, ' ')}`).join('\n')}\n` : '';
+  return `# ${doc.title || 'Untitled'}\n\n${body}${defs}`;
 }
 
 export function mdToBlocks(
@@ -170,10 +195,19 @@ export function mdToBlocks(
   resolveTitle?: (title: string) => string | undefined,
   opts: { tablesAs?: 'table' | 'database' } = {},
 ): { title?: string; blocks: Block[] } {
-  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  // footnote definitions ([^id]: text) are collected up front and removed from the body
+  const footnotes = new Map<string, string>();
+  const lines = md
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((l) => {
+      const d = l.match(/^\[\^([^\]\s]+)\]:\s*(.*)$/);
+      if (d) footnotes.set(d[1], d[2].trim());
+      return !d;
+    });
   const blocks: Block[] = [];
   let title: string | undefined;
-  const inline = (s: string) => inlineMdToHtml(s, resolveTitle);
+  const inline = (s: string) => inlineMdToHtml(s, resolveTitle, footnotes);
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     const line = raw.trimEnd();
@@ -181,6 +215,18 @@ export function mdToBlocks(
     const indent = Math.min(6, Math.floor((raw.match(/^ */)?.[0].length ?? 0) / 2));
     const t = line.trim();
     let m: RegExpMatchArray | null;
+    // $$ display equation $$ (on one line, or $$ … $$ around several)
+    if ((m = t.match(/^\$\$(.+)\$\$$/))) {
+      blocks.push({ id: uid(), type: 'equation', text: m[1].trim() });
+      continue;
+    }
+    if (t === '$$') {
+      const tex: string[] = [];
+      i++;
+      while (i < lines.length && lines[i].trim() !== '$$') tex.push(lines[i++]);
+      blocks.push({ id: uid(), type: 'equation', text: tex.join('\n').trim() });
+      continue;
+    }
     if ((m = t.match(/^```(\w*)/))) {
       const code: string[] = [];
       i++;
@@ -194,7 +240,7 @@ export function mdToBlocks(
         title = m[2];
         continue;
       }
-      blocks.push({ id: uid(), type: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', text: inline(m[2]) });
+      blocks.push({ id: uid(), type: headingType(level), text: inline(m[2]) });
       continue;
     }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) {
@@ -334,7 +380,7 @@ export function htmlToBlocks(html: string): Block[] | null {
         continue;
       }
       flush();
-      if (/^H[1-6]$/.test(tag)) push(tag === 'H1' ? 'h1' : tag === 'H2' ? 'h2' : 'h3', inlineHtml(Array.from(el.childNodes)));
+      if (/^H[1-6]$/.test(tag)) push(headingType(Number(tag[1])), inlineHtml(Array.from(el.childNodes)));
       else if (tag === 'UL' || tag === 'OL') list(el, 0);
       else if (tag === 'BLOCKQUOTE') {
         const parts = hasBlockChild(el) ? Array.from(el.children).map((c) => inlineHtml(Array.from(c.childNodes))) : [inlineHtml(Array.from(el.childNodes))];

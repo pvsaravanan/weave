@@ -3,6 +3,9 @@ export type BlockType =
   | 'h1'
   | 'h2'
   | 'h3'
+  | 'h4'
+  | 'h5'
+  | 'h6'
   | 'bulleted'
   | 'numbered'
   | 'todo'
@@ -17,7 +20,16 @@ export type BlockType =
   /** an uploaded file: a card, or an inline preview (PDF, image, video, audio, text) */
   | 'file'
   /** a link to a web resource, shown as a card */
-  | 'bookmark';
+  | 'bookmark'
+  /** a display equation; `text` holds its LaTeX source */
+  | 'equation';
+
+/** A doc's icon: an emoji, or a named line icon in one of the palette colours. */
+export type DocIconData = { type: 'emoji'; unicode: string } | { type: 'icon'; name: string; color: CalloutColor };
+
+/** Callout backgrounds, from the canvas fill palette. */
+export const CALLOUT_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
+export type CalloutColor = (typeof CALLOUT_COLORS)[number];
 
 export interface Block {
   id: string;
@@ -43,6 +55,8 @@ export interface Block {
   rows?: string[][];
   docId?: string;
   emoji?: string;
+  /** callout background (unset: the neutral default) */
+  color?: CalloutColor;
   db?: Database;
 }
 
@@ -315,6 +329,8 @@ export interface Doc {
   favorite: boolean;
   tags: string[];
   journal?: string; // yyyy-mm-dd
+  /** an emoji or a coloured line icon shown with the doc's title (sidebar, lists, search, links) */
+  icon?: DocIconData;
   elements: SurfaceElement[];
   /**
    * Page order of the in-page notes (ids), set the first time the canvas z-order changes so that
@@ -363,4 +379,11 @@ export interface Settings {
   userName?: string;
   fullWidth: boolean;
   sidebarOpen: boolean;
+  /** line numbers in code blocks (default on) */
+  codeLineNumbers?: boolean;
+  /** icon picker: skin tone for emoji that have them (0–4, light to dark; unset = default yellow) */
+  emojiSkin?: number;
+  /** icon picker: recently used emoji and icons, most recent first */
+  recentEmoji?: string[];
+  recentIcons?: string[];
 }

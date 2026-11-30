@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { CalendarDays, FilePlus2, FileText, Files, Moon, Presentation, Search, Settings, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { CalendarDays, FilePlus2, Files, Moon, Presentation, Search, Settings, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useStore } from '@weave/store/store';
 import { createFeatureTour } from '../onboarding/featureTour';
 import { useWorkspaceDocs, docPlainText, journalPath } from './hooks';
 import { usePointerHover } from './usePointerHover';
+import { docIconComponent } from './DocIcon';
 
 interface Result {
   key: string;
@@ -75,7 +76,7 @@ export function QuickSearch({ onClose, onSettings }: { onClose: () => void; onSe
         group: query ? 'Docs' : 'Recent',
         label: m.doc.title || 'Untitled',
         sub,
-        icon: m.doc.mode === 'edgeless' ? Presentation : FileText,
+        icon: docIconComponent(m.doc),
         run: go(m.doc.id),
       });
     }

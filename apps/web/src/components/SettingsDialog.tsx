@@ -68,6 +68,21 @@ export function SettingsDialog({ onClose, initialTab = 'appearance' }: { onClose
                   <span />
                 </label>
               </div>
+              <div className="setting">
+                <div>
+                  <div className="setting-name">Code line numbers</div>
+                  <div className="setting-desc">Number the lines of code blocks.</div>
+                </div>
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={settings.codeLineNumbers !== false}
+                    onChange={(e) => set({ codeLineNumbers: e.target.checked })}
+                    aria-label="Code line numbers"
+                  />
+                  <span />
+                </label>
+              </div>
             </>
           )}
           {tab === 'workspace' && ws && (
@@ -204,7 +219,7 @@ export function SettingsDialog({ onClose, initialTab = 'appearance' }: { onClose
           {tab === 'shortcuts' && (
             <div className="shortcuts">
               {[
-                ['General', [['⌘K', 'Quick search'], ['⌘\\', 'Toggle sidebar'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌥S', 'Switch page / edgeless']]],
+                ['General', [['⌘K', 'Quick search'], ['⌘\\', 'Toggle sidebar'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌥S', 'Switch page / edgeless'], ['⌘F', 'Find in page']]],
                 ['Editor', [['/', 'Command menu'], ['@ or [[', 'Link a doc'], ['⌘B ⌘I ⌘U', 'Bold, italic, underline'], ['⌘E', 'Inline code'], ['⇧⌘S', 'Strikethrough'], ['Tab / ⇧Tab', 'Indent / outdent'], ['⇧↵', 'Line break'], ['⌘↵', 'Toggle to-do / exit code']]],
                 ['Edgeless', [['V H N T S P E C F', 'Select, hand, note, text, shape, pen, eraser, connector, frame'], ['Space + drag', 'Pan'], ['⌘ + scroll', 'Zoom'], ['⇧1', 'Fit to screen'], ['⌘D', 'Duplicate'], ['[ ]', 'Send backward / bring forward'], ['↵', 'Edit selected']]],
               ].map(([group, rows]) => (

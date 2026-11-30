@@ -2,20 +2,18 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Copy,
-  FileText,
   FolderPlus,
   MoreHorizontal,
-  Presentation,
   RotateCcw,
   Star,
   Trash2,
-  CalendarDays,
   X,
 } from 'lucide-react';
 import type { Doc } from '@weave/model/types';
 import { useStore } from '@weave/store/store';
 import { formatTime, timeBucket } from '@weave/core/date';
 import { MenuButton, MenuDivider, MenuItem, Confirm, toast } from './ui';
+import { DocIcon } from './DocIcon';
 import { docPlainText } from './hooks';
 import { RecordMeta } from '../editor/RecordExtras';
 
@@ -222,7 +220,7 @@ export function DocList({
                   aria-label="Select doc"
                 />
                 <span className="row-icon">
-                  {d.journal ? <CalendarDays size={18} /> : d.mode === 'edgeless' ? <Presentation size={18} /> : <FileText size={18} />}
+                  <DocIcon doc={d} size={18} withJournal />
                 </span>
                 <div className="row-main">
                   <div className="row-title truncate">{d.title || 'Untitled'}</div>

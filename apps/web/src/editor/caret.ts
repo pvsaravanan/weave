@@ -1,3 +1,5 @@
+import { stripAtomContent } from '@weave/core/html';
+
 /** Caret helpers for single contentEditable blocks. Offsets are in text characters. */
 
 function selRange(): Range | null {
@@ -116,9 +118,11 @@ export function splitAtCaret(el: HTMLElement): [string, string] {
   return [normalizeHtml(fragHtml(before.cloneContents())), normalizeHtml(fragHtml(after.cloneContents()))];
 }
 
+/** HTML read back from a rich-text element, as it should be stored. */
 export function normalizeHtml(html: string): string {
   if (html === '<br>' || html === '<br/>') return '';
-  return html.replace(/<br>$/, '');
+  // equations / footnotes are stored as their source; their rendered content is not doc text
+  return stripAtomContent(html.replace(/<br>$/, ''));
 }
 
 /** Text immediately before the caret inside the block. */

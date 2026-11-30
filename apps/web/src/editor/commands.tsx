@@ -4,6 +4,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   ImageIcon,
   Link2,
   List,
@@ -25,6 +28,8 @@ import {
   FileText,
   Paperclip,
   Bookmark,
+  Sigma,
+  Footprints,
   type LucideIcon,
 } from 'lucide-react';
 import type { Block, BlockType } from '@weave/model/types';
@@ -40,6 +45,8 @@ import { pickFile, toast } from '../components/ui';
 import type { Database, DbAttachment } from '@weave/model/types';
 import { putFile } from '@weave/store/files';
 import { defaultView, pickAndStore } from './ResourceBlocks';
+import { insertInlineMath } from './MathBlocks';
+import { insertFootnote } from './Footnotes';
 
 /** Read a CSV / TSV / Markdown file into a database (first Markdown table). */
 export async function importDatabaseFile(): Promise<Database | null> {
@@ -162,6 +169,9 @@ export const SLASH_COMMANDS: Command[] = [
   t('h1', 'Heading 1', Heading1, 'h1', 'title big', '#'),
   t('h2', 'Heading 2', Heading2, 'h2', 'subtitle', '##'),
   t('h3', 'Heading 3', Heading3, 'h3', '', '###'),
+  t('h4', 'Heading 4', Heading4, 'h4', 'other headings', '####'),
+  t('h5', 'Heading 5', Heading5, 'h5', 'other headings', '#####'),
+  t('h6', 'Heading 6', Heading6, 'h6', 'other headings', '######'),
   { ...t('bulleted', 'Bulleted list', List, 'bulleted', 'ul unordered', '-'), group: 'List' },
   { ...t('numbered', 'Numbered list', ListOrdered, 'numbered', 'ol ordered', '1.'), group: 'List' },
   { ...t('todo', 'To-do list', CheckSquare, 'todo', 'task checkbox check', '[]'), group: 'List' },
@@ -176,6 +186,35 @@ export const SLASH_COMMANDS: Command[] = [
     keywords: 'hr line separator',
     hint: '---',
     run: (ctx) => insertBlock(ctx, newBlock('divider')),
+  },
+  {
+    id: 'equation',
+    label: 'Equation',
+    group: 'Content',
+    icon: Sigma,
+    keywords: 'math latex formula katex block',
+    run: (ctx) => insertBlock(ctx, newBlock('equation'), false),
+  },
+  {
+    id: 'inline-equation',
+    label: 'Inline equation',
+    group: 'Content',
+    icon: Sigma,
+    keywords: 'math latex formula katex inline',
+    hint: '$…$',
+    run: (ctx) => {
+      if (ctx.el?.matches('.rich')) insertInlineMath(ctx.el);
+    },
+  },
+  {
+    id: 'footnote',
+    label: 'Footnote',
+    group: 'Content',
+    icon: Footprints,
+    keywords: 'note reference citation source',
+    run: (ctx) => {
+      if (ctx.el?.matches('.rich')) insertFootnote(ctx.el);
+    },
   },
   {
     id: 'image',
@@ -367,6 +406,9 @@ export const TURN_INTO: { type: BlockType; label: string; icon: LucideIcon }[] =
   { type: 'h1', label: 'Heading 1', icon: Heading1 },
   { type: 'h2', label: 'Heading 2', icon: Heading2 },
   { type: 'h3', label: 'Heading 3', icon: Heading3 },
+  { type: 'h4', label: 'Heading 4', icon: Heading4 },
+  { type: 'h5', label: 'Heading 5', icon: Heading5 },
+  { type: 'h6', label: 'Heading 6', icon: Heading6 },
   { type: 'bulleted', label: 'Bulleted list', icon: List },
   { type: 'numbered', label: 'Numbered list', icon: ListOrdered },
   { type: 'todo', label: 'To-do list', icon: CheckSquare },

@@ -57,7 +57,7 @@ export function docPlainText(d: Doc): string {
   const parts: string[] = [];
   for (const e of d.elements) {
     if (e.type === 'note') for (const b of e.blocks) {
-      if (b.type === 'code') parts.push(b.text);
+      if (b.type === 'code' || b.type === 'equation') parts.push(b.text);
       else if (b.type === 'table') parts.push((b.rows ?? []).flat().map(htmlToText).join(' '));
       else if (b.type === 'database' && b.db) parts.push(databaseText(b.db));
       else if (b.type === 'file') parts.push(b.file?.name ?? '');

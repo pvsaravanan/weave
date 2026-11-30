@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Check, Copy, Database as DatabaseIcon, FileText, GripVertical, ImagePlus, Plus, Presentation, Trash2, ArrowUp, ArrowDown, Quote, X } from 'lucide-react';
-import type { Block } from '@weave/model/types';
+import { Check, Copy, Database as DatabaseIcon, FileText, GripVertical, ImagePlus, Plus, Trash2, ArrowUp, ArrowDown, Quote, X, Minus, RotateCcw } from 'lucide-react';
+import { CALLOUT_COLORS, type Block } from '@weave/model/types';
 import { blockOps, LIST_TYPES, TEXT_TYPES } from '@weave/store/ops';
 import { newBlock, useStore, historyBoundary, docTitle } from '@weave/store/store';
 import {
@@ -30,6 +30,11 @@ import { DatabaseBlock } from './DatabaseBlock';
 import { databaseFromGrid } from '@weave/core/database';
 import { BookmarkBlock, FileBlock, filesToBlocks } from './ResourceBlocks';
 import { useFileUrl } from '../components/useFileUrl';
+import { DocIcon } from '../components/DocIcon';
+import { EquationBlock, editInlineMath, renderInlineMath } from './MathBlocks';
+import { LanguagePicker } from './LanguagePicker';
+import { editFootnote, markFootnotes } from './Footnotes';
+import { renderDiagram, type DiagramResult } from '../lib/mermaid';
 
 export interface BlockProps {
   docId: string;
@@ -41,11 +46,14 @@ export interface BlockProps {
 
 /* ---------- RichText: uncontrolled contentEditable synced with store ---------- */
 
+/** Fill in what rich text draws at render time: doc reference titles and inline equations. */
 function patchRefs(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('.doc-ref').forEach((r) => {
     const t = docTitle(r.dataset.docId);
     if (r.textContent !== t) r.textContent = t;
   });
+  renderInlineMath(el);
+  markFootnotes(el);
 }
 
 interface RichTextProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onChange'> {
@@ -95,6 +103,19 @@ export function RichText({ html, onChange, placeholder, readOnly, elRef, classNa
           navigate(`/doc/${refEl.dataset.docId}`);
           return;
         }
+        const math = t.closest<HTMLElement>('.inline-math');
+        if (math && !readOnly) {
+          e.preventDefault();
+          editInlineMath(math);
+          return;
+        }
+        const fn = t.closest<HTMLElement>('.footnote-ref');
+        if (fn) {
+          e.preventDefault();
+          if (!readOnly) editFootnote(fn);
+          else document.querySelector('.footnotes')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
         const a = t.closest('a');
         if (a && (e.metaKey || e.ctrlKey || readOnly)) {
           e.preventDefault();
@@ -109,6 +130,8 @@ export function RichText({ html, onChange, placeholder, readOnly, elRef, classNa
 /* ---------- inline markdown (**bold**, *italic*, `code`, ~~strike~~) ---------- */
 
 const INLINE_RULES: { re: RegExp; tag: string }[] = [
+  // $E = mc^2$ → inline equation. Like Pandoc: no space just inside either $, so "$5 and $10" stays text
+  { re: /(?:^|[^$\\])\$([^$\s](?:[^$]*[^$\s])?)\$$/, tag: 'math' },
   { re: /`([^`]+)`$/, tag: 'code' },
   { re: /\*\*([^*]+)\*\*$/, tag: 'b' },
   { re: /~~([^~]+)~~$/, tag: 's' },
@@ -126,14 +149,22 @@ function applyInlineMarkdown(): boolean {
   for (const rule of INLINE_RULES) {
     const m = text.match(rule.re);
     if (!m) continue;
-    const full = rule.tag === 'i' ? m[0].replace(/^[^*]/, '') : m[0];
+    const full = rule.tag === 'i' ? m[0].replace(/^[^*]/, '') : rule.tag === 'math' ? m[0].replace(/^[^$]/, '') : m[0];
     const start = r.startOffset - full.length;
     const range = document.createRange();
     range.setStart(node, start);
     range.setEnd(node, r.startOffset);
     range.deleteContents();
-    const el = document.createElement(rule.tag);
-    el.textContent = m[1];
+    let el: HTMLElement;
+    if (rule.tag === 'math') {
+      el = document.createElement('span');
+      el.className = 'inline-math';
+      el.setAttribute('data-latex', m[1]);
+      el.setAttribute('contenteditable', 'false');
+    } else {
+      el = document.createElement(rule.tag);
+      el.textContent = m[1];
+    }
     range.insertNode(el);
     const after = document.createTextNode('​');
     el.after(after);
@@ -151,6 +182,9 @@ const BLOCK_SHORTCUTS: [RegExp, Block['type'], Partial<Block>?][] = [
   [/^#\s$/, 'h1'],
   [/^##\s$/, 'h2'],
   [/^###\s$/, 'h3'],
+  [/^####\s$/, 'h4'],
+  [/^#####\s$/, 'h5'],
+  [/^######\s$/, 'h6'],
   [/^[-*+]\s$/, 'bulleted'],
   [/^1[.)]\s$/, 'numbered'],
   [/^\[\s?\]\s$/, 'todo', { checked: false }],
@@ -163,7 +197,7 @@ const BLOCK_SHORTCUTS: [RegExp, Block['type'], Partial<Block>?][] = [
 
 function BlockMenu({ ctx, anchor, onClose, block }: { ctx: CommandCtx; anchor: DOMRect; onClose: () => void; block: Block }) {
   const ops = blockOps(ctx.docId, ctx.noteId);
-  if (block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark') {
+  if (block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark' || block.type === 'equation') {
     return (
       <Popover anchor={anchor} onClose={onClose} className="menu">
         {block.type === 'table' && (
@@ -199,6 +233,23 @@ function BlockMenu({ ctx, anchor, onClose, block }: { ctx: CommandCtx; anchor: D
         />
       ))}
       <MenuDivider />
+      {block.type === 'callout' && (
+        <>
+          <div className="menu-title">Background</div>
+          <div className="callout-swatches">
+            {[undefined, ...CALLOUT_COLORS].map((c) => (
+              <button
+                key={c ?? 'default'}
+                className={`callout-swatch callout-${c ?? 'default'}${block.color === c ? ' active' : ''}`}
+                title={c ? c[0].toUpperCase() + c.slice(1) : 'Default'}
+                aria-label={`Background: ${c ?? 'default'}`}
+                onClick={() => (ops.update(ctx.blockId, { color: c }), onClose())}
+              />
+            ))}
+          </div>
+          <MenuDivider />
+        </>
+      )}
       {block.type === 'quote' &&
         (block.caption === undefined ? (
           <MenuItem
@@ -260,6 +311,9 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
       break;
     case 'bookmark':
       body = <BookmarkBlock {...props} />;
+      break;
+    case 'equation':
+      body = <EquationBlock {...props} />;
       break;
     default:
       body = <TextBlock {...props} />;
@@ -377,6 +431,9 @@ const PLACEHOLDERS: Partial<Record<Block['type'], string>> = {
   h1: 'Heading 1',
   h2: 'Heading 2',
   h3: 'Heading 3',
+  h4: 'Heading 4',
+  h5: 'Heading 5',
+  h6: 'Heading 6',
   bulleted: 'List',
   numbered: 'List',
   todo: 'To-do',
@@ -538,7 +595,7 @@ function TextBlock({ docId, noteId, block, number, readOnly }: BlockProps) {
         }
       }
     }
-    if (ne.inputType === 'insertText' && ne.data && /[`*~]/.test(ne.data)) {
+    if (ne.inputType === 'insertText' && ne.data && /[`*~$]/.test(ne.data)) {
       if (applyInlineMarkdown()) {
         ops.update(block.id, { text: normalizeHtml(el.innerHTML) });
         return;
@@ -672,7 +729,7 @@ function TextBlock({ docId, noteId, block, number, readOnly }: BlockProps) {
   }
 
   return (
-    <div className={`text-block${block.checked ? ' is-checked' : ''}`}>
+    <div className={`text-block${block.checked ? ' is-checked' : ''}${block.type === 'callout' && block.color && CALLOUT_COLORS.includes(block.color) ? ` callout-${block.color}` : ''}`}>
       {marker}
       <RichText
         elRef={elRef}
@@ -759,29 +816,45 @@ function formatNumber(n: number, indent: number): string {
 
 /* ---------- Code ---------- */
 
-const LANGS = ['plain', 'javascript', 'typescript', 'python', 'rust', 'go', 'java', 'c', 'cpp', 'css', 'html', 'json', 'bash', 'sql', 'markdown', 'yaml'];
 
 function CodeBlock({ docId, noteId, block, readOnly }: BlockProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const ops = blockOps(docId, noteId);
   const [copied, setCopied] = useState(false);
+  const lineNumbers = useStore((s) => s.settings.codeLineNumbers !== false);
+  const isDiagram = block.language === 'mermaid';
+  // Mermaid blocks show either their code or the drawn diagram (view = 'preview'), like a tab switch
+  const diagramOnly = isDiagram && block.view === 'preview';
+  const lines = Math.max(1, block.text.split('\n').length);
   useLayoutEffect(() => {
-    const t = ref.current!;
+    const t = ref.current;
+    if (!t) return;
     t.style.height = 'auto';
     t.style.height = `${t.scrollHeight}px`;
-  }, [block.text]);
+  }, [block.text, diagramOnly, lineNumbers]);
   return (
-    <div className="code-block">
+    <div className={`code-block${isDiagram ? ' is-diagram' : ''}`}>
       <div className="code-head" contentEditable={false}>
-        <select
-          value={block.language ?? 'plain'}
+        <LanguagePicker
+          value={block.language}
           disabled={readOnly}
-          onChange={(e) => ops.update(block.id, { language: e.target.value })}
-        >
-          {LANGS.map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
+          onChange={(language) => {
+            // switching to Mermaid with code already written shows the diagram; switching away shows code
+            const view = language === 'mermaid' ? (block.text.trim() ? 'preview' : undefined) : undefined;
+            ops.update(block.id, { language, view });
+          }}
+        />
+        {isDiagram && (
+          <div className="segmented code-view-switch" role="tablist" aria-label="Show code or preview">
+            <button role="tab" aria-selected={!diagramOnly} className={diagramOnly ? '' : 'active'} onClick={() => ops.update(block.id, { view: undefined })}>
+              Code
+            </button>
+            <button role="tab" aria-selected={diagramOnly} className={diagramOnly ? 'active' : ''} onClick={() => ops.update(block.id, { view: 'preview' })}>
+              Preview
+            </button>
+          </div>
+        )}
+        <span className="code-head-spacer" />
         <button
           className="icon-btn sm"
           title="Copy code"
@@ -794,10 +867,20 @@ function CodeBlock({ docId, noteId, block, readOnly }: BlockProps) {
           {copied ? <Check size={14} /> : <Copy size={14} />}
         </button>
       </div>
+      {!diagramOnly && (
+      <div className="code-body">
+      {lineNumbers && (
+        <div className="code-lines" aria-hidden="true">
+          {Array.from({ length: lines }, (_, i) => (
+            <span key={i}>{i + 1}</span>
+          ))}
+        </div>
+      )}
       <textarea
         ref={ref}
         data-editable=""
         className="code-area"
+        wrap={lineNumbers ? 'off' : 'soft' /* numbered lines can't wrap, or the numbers drift */}
         spellCheck={false}
         readOnly={readOnly}
         value={block.text}
@@ -826,6 +909,229 @@ function CodeBlock({ docId, noteId, block, readOnly }: BlockProps) {
           }
         }}
       />
+      </div>
+      )}
+      {diagramOnly && (
+        <DiagramPreview code={block.text} height={block.height} readOnly={readOnly} onHeight={(height) => {
+            // a resize is its own undo step, not merged with typing just before it
+            historyBoundary(docId);
+            ops.update(block.id, { height });
+            historyBoundary(docId);
+          }} />
+      )}
+    </div>
+  );
+}
+
+/** A Mermaid diagram drawn from the code block's source (re-drawn shortly after typing stops). */
+function DiagramPreview({
+  code,
+  height,
+  readOnly,
+  onHeight,
+}: {
+  code: string;
+  height?: number;
+  readOnly?: boolean;
+  onHeight: (h: number | undefined) => void;
+}) {
+  const [result, setResult] = useState<DiagramResult | null>(null);
+  const theme = useStore((s) => s.settings.theme);
+  useEffect(() => {
+    if (!code.trim()) return setResult(null);
+    let live = true;
+    const t = setTimeout(() => void renderDiagram(code).then((r) => live && setResult(r)), 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [code, theme]);
+  if (!code.trim()) return <div className="diagram-card message">Nothing to preview yet — switch to Code and write a diagram, e.g. graph TD; A--&gt;B</div>;
+  if (!result) return <div className="diagram-card message loading" />;
+  if (!result.ok) return <div className="diagram-card message error">Diagram error: {result.error}</div>;
+  return <ZoomableDiagram src={result.src} height={height} readOnly={readOnly} onHeight={onHeight} />;
+}
+
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const MIN_ZOOM = ZOOM_STEPS[0];
+const MAX_ZOOM = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+
+/**
+ * The drawn diagram on a card that works like a small canvas: drag anywhere to move it, zoom with
+ * the buttons (around the centre) or ⌘/Ctrl + scroll (around the pointer), reset to centre it again.
+ */
+export const DIAGRAM_MIN_H = 160;
+export const DIAGRAM_MAX_H = 1200;
+
+export function ZoomableDiagram({
+  src,
+  height: savedHeight,
+  readOnly,
+  onHeight,
+}: {
+  src: string;
+  /** the card height chosen by dragging its bottom edge (unset: fits the diagram) */
+  height?: number;
+  readOnly?: boolean;
+  onHeight?: (h: number | undefined) => void;
+}) {
+  // height while the bottom edge is being dragged (the saved one is written on release)
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [panning, setPanning] = useState(false);
+  const view = useRef<HTMLDivElement>(null);
+  // latest values for the native wheel listener
+  const state = useRef({ zoom, offset });
+  state.current = { zoom, offset };
+
+  /** Zoom to `next`, keeping the diagram point under (px, py) — relative to the card's centre — in place. */
+  const zoomTo = (next: number, px = 0, py = 0) => {
+    const { zoom: z, offset: o } = state.current;
+    const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    if (nz === z) return;
+    const k = nz / z;
+    setZoom(nz);
+    setOffset({ x: px - (px - o.x) * k, y: py - (py - o.y) * k });
+  };
+  const step = (dir: 1 | -1) => {
+    const z = state.current.zoom;
+    const next = dir > 0 ? ZOOM_STEPS.find((s) => s > z + 1e-6) : [...ZOOM_STEPS].reverse().find((s) => s < z - 1e-6);
+    if (next) zoomTo(next);
+  };
+  const reset = () => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  // ⌘ / Ctrl + wheel zooms at the pointer (a plain wheel keeps scrolling the page)
+  useEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomTo(state.current.zoom * Math.exp(-e.deltaY * 0.01), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // drag anywhere on the card to move the diagram, at any zoom
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = { x: e.clientX, y: e.clientY, ox: state.current.offset.x, oy: state.current.offset.y };
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // not supported (e.g. tests): window-level listeners below still track the drag
+    }
+    setPanning(true);
+    const move = (ev: PointerEvent) => setOffset({ x: start.ox + ev.clientX - start.x, y: start.oy + ev.clientY - start.y });
+    const up = () => {
+      setPanning(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  // the card is as tall as the diagram at 100% (within limits) unless resized by hand, so it
+  // doesn't jump while zooming
+  const autoHeight = natural ? Math.min(560, Math.max(220, natural.h + 80)) : 220;
+  const height = dragHeight ?? savedHeight ?? autoHeight;
+
+  /** Drag the bottom edge to make the card taller or shorter; double-click it to fit the diagram again. */
+  const onResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = view.current;
+    // on the whiteboard the block is scaled by the canvas zoom: convert screen pixels to block pixels
+    const k = el && el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight || 1 : 1;
+    const startY = e.clientY;
+    const startH = height;
+    let cur = startH;
+    const move = (ev: PointerEvent) => {
+      cur = Math.round(Math.min(DIAGRAM_MAX_H, Math.max(DIAGRAM_MIN_H, startH + (ev.clientY - startY) / k)));
+      setDragHeight(cur);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setDragHeight(null);
+      if (cur !== startH) onHeight?.(cur);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  return (
+    <div className={`diagram-card${dragHeight !== null ? ' resizing' : ''}`}>
+      <div
+        className={`diagram-view${panning ? ' panning' : ''}`}
+        ref={view}
+        style={{ height }}
+        onPointerDown={onPointerDown}
+        onDoubleClick={reset}
+        title="Drag to move · ⌘/Ctrl + scroll to zoom · double-click to reset"
+      >
+        <img
+          src={src}
+          alt="Diagram"
+          draggable={false}
+          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={{
+            width: natural?.w,
+            height: natural?.h,
+            transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+          }}
+        />
+      </div>
+      <div className="diagram-zoom" contentEditable={false}>
+        <button className="icon-btn sm" title="Zoom in" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => step(1)}>
+          <Plus size={14} />
+        </button>
+        <button className="icon-btn sm" title="Zoom out" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => step(-1)}>
+          <Minus size={14} />
+        </button>
+        <button
+          className="icon-btn sm"
+          title="Reset view"
+          aria-label="Reset view"
+          disabled={zoom === 1 && offset.x === 0 && offset.y === 0}
+          onClick={reset}
+        >
+          <RotateCcw size={13} />
+        </button>
+      </div>
+      <span className="diagram-zoom-label" aria-live="polite">
+        {Math.round(zoom * 100)}%
+      </span>
+      {!readOnly && onHeight && (
+        <div
+          className="diagram-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize diagram"
+          aria-valuenow={height}
+          aria-valuemin={DIAGRAM_MIN_H}
+          aria-valuemax={DIAGRAM_MAX_H}
+          title="Drag to resize · double-click to fit the diagram"
+          onPointerDown={onResizeStart}
+          onDoubleClick={() => onHeight(undefined)}
+        />
+      )}
     </div>
   );
 }
@@ -976,7 +1282,7 @@ function LinkedBlock({ block }: BlockProps) {
       tabIndex={0}
       onClick={() => doc && navigate(`/doc/${doc.id}`)}
     >
-      {doc?.mode === 'edgeless' ? <Presentation size={18} /> : <FileText size={18} />}
+      {doc ? <DocIcon doc={doc} size={18} /> : <FileText size={18} />}
       <div>
         <div className="linked-title">{doc ? doc.title || 'Untitled' : 'Deleted doc'}</div>
         {snippet && <div className="linked-snippet">{snippet}</div>}

@@ -28,6 +28,16 @@ export function sanitizeInline(html: string): string {
         walk(el, dst);
         return;
       }
+      // inline atoms (equations, footnotes) keep their source; whatever was rendered inside is dropped
+      const atom = tag === 'SPAN' ? ATOMS.find((a) => el.classList.contains(a.className)) : undefined;
+      if (atom) {
+        const clean = document.createElement('span');
+        clean.className = atom.className;
+        clean.setAttribute(atom.attr, el.getAttribute(atom.attr) ?? '');
+        clean.setAttribute('contenteditable', 'false');
+        dst.appendChild(clean);
+        return;
+      }
       if (tag === 'SPAN' && !el.classList.contains('doc-ref')) {
         walk(el, dst);
         return;
@@ -59,12 +69,53 @@ export function htmlToText(html: string): string {
   if (!/[<&]/.test(html)) return html.replace(/\u200b/g, '');
   const tpl = document.createElement('template');
   tpl.innerHTML = html.replace(/<br\s*\/?>/gi, '\n');
+  // an inline atom reads as its source (the LaTeX, the footnote's text), not what is drawn for it
+  tpl.content.querySelectorAll<HTMLElement>(ATOM_SELECTOR).forEach((el) => {
+    const atom = ATOMS.find((a) => el.classList.contains(a.className))!;
+    el.textContent = atom.text(el.getAttribute(atom.attr) ?? '');
+  });
   return (tpl.content.textContent ?? '').replace(/\u200b/g, '');
+}
+
+/**
+ * Inline atoms: non-editable spans inside rich text whose content is drawn at render time from a
+ * data attribute (KaTeX for equations, a number for footnotes). Only the span and its attribute
+ * are stored; what is rendered inside is never saved.
+ */
+export const ATOMS = [
+  { className: 'inline-math', attr: 'data-latex', text: (latex: string) => latex },
+  { className: 'footnote-ref', attr: 'data-note', text: (note: string) => (note ? ` (${note})` : '') },
+] as const;
+export const ATOM_SELECTOR = ATOMS.map((a) => `.${a.className}`).join(', ');
+
+/** Rich-text HTML with the rendered content of inline atoms removed (what gets stored). */
+export function stripAtomContent(html: string): string {
+  if (!ATOMS.some((a) => html.includes(a.className))) return html;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  let changed = false;
+  tpl.content.querySelectorAll(ATOM_SELECTOR).forEach((el) => {
+    if (el.childNodes.length) {
+      el.replaceChildren();
+      changed = true;
+    }
+  });
+  return changed ? tpl.innerHTML : html;
+}
+
+/** A footnote atom, as stored (its number is drawn from its position in the page). */
+export function footnoteHtml(note: string): string {
+  return `<span class="footnote-ref" data-note="${escapeHtml(note)}" contenteditable="false"></span>`;
+}
+
+/** An inline equation atom, as stored. */
+export function inlineMathHtml(latex: string): string {
+  return `<span class="inline-math" data-latex="${escapeHtml(latex)}" contenteditable="false"></span>`;
 }
 
 const STORED_KEEP = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'CODE', 'A', 'BR', 'MARK', 'SPAN', 'FONT', 'DIV', 'P', 'SUB', 'SUP']);
 const STORED_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'SVG', 'MATH', 'TEMPLATE', 'IMG', 'VIDEO', 'AUDIO', 'SOURCE', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT']);
-const STORED_ATTRS = new Set(['href', 'class', 'style', 'data-doc-id', 'data-color', 'contenteditable']);
+const STORED_ATTRS = new Set(['href', 'class', 'style', 'data-doc-id', 'data-color', 'data-latex', 'data-note', 'contenteditable']);
 
 /**
  * Make stored block HTML safe to render, without changing anything the editor produced itself.
