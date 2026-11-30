@@ -17,16 +17,29 @@ export interface StickerSet {
 
 /* ---------- arrows: a pencil line ---------- */
 
-const pen = { fill: 'none', stroke: '#8a8f98', strokeWidth: 4, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const pen = { fill: 'none', stroke: '#a3a8b0', strokeWidth: 3.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+/**
+ * A pencil line: the stroke, then a fainter pass a hair off it, the way a pencil goes over a
+ * line twice.
+ */
+const pencil = (art: React.ReactNode) => (
+  <>
+    <g {...pen}>{art}</g>
+    <g {...pen} strokeWidth={1.8} opacity={0.5} transform="translate(1.1 0.8)">
+      {art}
+    </g>
+  </>
+);
 const arrow = (id: string, name: string, d: string, extra?: React.ReactNode): StickerDef => ({
   id: `arrow-${id}`,
   name,
-  draw: () => (
-    <g {...pen}>
-      <path d={d} />
-      {extra}
-    </g>
-  ),
+  draw: () =>
+    pencil(
+      <>
+        <path d={d} />
+        {extra}
+      </>,
+    ),
 });
 
 const ARROWS: StickerDef[] = [
@@ -52,23 +65,25 @@ const ARROWS: StickerDef[] = [
 ];
 // the dashed one is drawn dashed
 const dashed = ARROWS[ARROWS.length - 1];
-dashed.draw = () => (
-  <g {...pen}>
-    <path d="M14 80 C34 76 52 62 70 34" strokeDasharray="9 9" />
-    <path d="M58 38 L72 26 L80 42" />
-  </g>
-);
+dashed.draw = () =>
+  pencil(
+    <>
+      <path d="M14 80 C34 76 52 62 70 34" strokeDasharray="9 9" />
+      <path d="M58 38 L72 26 L80 42" />
+    </>,
+  );
 
 /* ---------- doodles: a bold outline over an offset colour ---------- */
 
-const ink = { fill: 'none', stroke: '#111', strokeWidth: 6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const ink = { fill: 'none', stroke: '#141414', strokeWidth: 6.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 /** The colour sits a little down and right of the outline, like a quick marker fill. */
 const doodle = (id: string, name: string, color: string, fill: string, outline: React.ReactNode): StickerDef => ({
   id: `doodle-${id}`,
   name,
   draw: () => (
     <>
-      <g transform="translate(5 5)">
+      {/* the colour a little off and a little larger than the outline, like a quick marker fill */}
+      <g transform="translate(6 6) translate(50 50) scale(1.03) translate(-50 -50)">
         <path d={fill} fill={color} />
       </g>
       <g {...ink}>{outline}</g>

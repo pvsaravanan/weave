@@ -656,7 +656,7 @@ function TemplatesButton({
                   {it.kind === 'emoji' ? (
                     <span className="sticker-card-emoji">{it.name}</span>
                   ) : (
-                    <svg viewBox="0 0 100 100" width="64" height="64">
+                    <svg viewBox="-4 -4 108 108" width="78" height="78">
                       {it.draw()}
                     </svg>
                   )}
