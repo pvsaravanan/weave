@@ -10,6 +10,7 @@ import type {
   Viewport,
   GroupElement,
   MindNode,
+  MindmapElement,
   ConnectorMode,
 } from '@weave/model/types';
 import { useStore, newNote, newBlock, historyBoundary, beginGesture, endGesture } from '@weave/store/store';
@@ -25,12 +26,16 @@ import {
   ImageView,
   NoteView,
   ShapeView,
+  StickerView,
   TextView,
   connectorGeometry,
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
 import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
 import { MainToolbar, ElementToolbar, ZoomBar, type Tool } from './Toolbars';
+import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
+import { newSticker, type Template } from './templates';
+import { addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
 import type { DbAttachment } from '@weave/model/types';
@@ -52,7 +57,8 @@ type Drag =
   | { kind: 'brush'; id: string; pts: [number, number][] }
   | { kind: 'connector'; id: string; sourceId?: string }
   | { kind: 'erase'; ids: Set<string> }
-  | { kind: 'rotate'; id: string; center: [number, number]; startAngle: number; startRotate: number };
+  | { kind: 'rotate'; id: string; center: [number, number]; startAngle: number; startRotate: number }
+  | { kind: 'mindnode'; el: string; node: string; start: [number, number]; moved: boolean; target: string | null };
 
 /** clipboard type holding copied canvas elements as JSON */
 export const ELEMENTS_MIME = 'application/x-weave-elements';
@@ -134,6 +140,11 @@ export function Edgeless({ docId }: { docId: string }) {
   const [brush, setBrush] = useState({ color: 'var(--c-ink)', width: 4 });
   // the kind of line the connector tool draws (C again cycles it)
   const [connectorTool, setConnectorTool] = useState<ConnectorMode>('curve');
+  const [marker, setMarker] = useState({ color: 'var(--c-yellow)', width: 20 });
+  // mind maps: the node picked (keyboard target), the one being typed in, and a drop target while dragging
+  const [mindFocus, setMindFocus] = useState<{ el: string; node: string } | null>(null);
+  const [mindEditing, setMindEditing] = useState<string | null>(null);
+  const [mindDrop, setMindDrop] = useState<string | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
@@ -160,6 +171,14 @@ export function Edgeless({ docId }: { docId: string }) {
 
   // a gesture cut short (canvas closed mid-drag, pointerup lost) must not keep its undo step open
   useEffect(() => () => endGesture(docId), [docId]);
+
+  // a mind map's node stays picked only while that map is the selection
+  useEffect(() => {
+    if (mindFocus && (selection.length !== 1 || selection[0] !== mindFocus.el)) {
+      setMindFocus(null);
+      setMindEditing(null);
+    }
+  }, [selection, mindFocus]);
 
   // drop selection entries that no longer exist (undo, delete)
   useEffect(() => {
@@ -263,8 +282,15 @@ export function Edgeless({ docId }: { docId: string }) {
     } else if (el.type === 'connector') {
       setEditing(el.id);
       setSelection([el.id]);
+    } else if (el.type === 'mindmap') {
+      const node = mindFocusRef.current?.el === el.id ? mindFocusRef.current.node : el.root.id;
+      setSelection([el.id]);
+      setMindFocus({ el: el.id, node });
+      setMindEditing(node);
     }
   }, []);
+  const mindFocusRef = useRef(mindFocus);
+  mindFocusRef.current = mindFocus;
 
   /* ---------- hit testing ---------- */
 
@@ -355,7 +381,7 @@ export function Edgeless({ docId }: { docId: string }) {
             start: p,
             bounds,
             snap: new Map(sel.map((s) => [s.id, s])),
-            keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text'),
+            keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text' || s.type === 'sticker'),
             others: snapTargets(new Set(sel.map((s) => s.id))),
           };
         }
@@ -370,6 +396,24 @@ export function Edgeless({ docId }: { docId: string }) {
           lastDown.current.id === id &&
           Math.hypot(e.clientX - lastDown.current.x, e.clientY - lastDown.current.y) < 6;
         lastDown.current = { id, t: now, x: e.clientX, y: e.clientY };
+        const mindNode = target.closest<HTMLElement>('[data-mind-node]')?.dataset.mindNode;
+        const mindEl = id ? byId.get(id) : undefined;
+        if (mindNode && mindEl?.type === 'mindmap') {
+          setSelection([mindEl.id]);
+          setMindFocus({ el: mindEl.id, node: mindNode });
+          if (isDouble && !isLocked(mindEl)) {
+            setMindEditing(mindNode);
+            return;
+          }
+          setMindEditing(null);
+          // dragging a topic (not the central one) moves it under another topic
+          if (mindNode !== mindEl.root.id && !isLocked(mindEl)) {
+            drag.current = { kind: 'mindnode', el: mindEl.id, node: mindNode, start: p, moved: false, target: null };
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp, { once: true });
+            return;
+          }
+        }
         if (isDouble) {
           const el = id ? byId.get(id) : undefined;
           // double-click a group: work inside it, starting with what was clicked
@@ -468,9 +512,29 @@ export function Edgeless({ docId }: { docId: string }) {
         useStore.getState().updateDoc(docId, (d) => void d.elements.unshift(el));
       }
       drag.current = { kind: 'create', id, start: p, elType: tool };
-    } else if (tool === 'brush') {
+    } else if (tool === 'mindmap') {
+      const el: MindmapElement = { id: uid(), type: 'mindmap', x: p[0] - 70, y: p[1] - 24, w: 1, h: 1, root: starterMindmap(), style: 1, layout: 'right' };
+      historyBoundary(docId);
+      ops.add(el);
+      setTool('select');
+      setSelection([el.id]);
+      setMindFocus({ el: el.id, node: el.root.id });
+      return;
+    } else if (tool === 'brush' || tool === 'highlighter') {
       const id = uid();
-      const el: BrushElement = { id, type: 'brush', x: p[0], y: p[1], w: 1, h: 1, points: [[0, 0]], color: brush.color, width: brush.width };
+      const pen = tool === 'highlighter' ? marker : brush;
+      const el: BrushElement = {
+        id,
+        type: 'brush',
+        x: p[0],
+        y: p[1],
+        w: 1,
+        h: 1,
+        points: [[0, 0]],
+        color: pen.color,
+        width: pen.width,
+        ...(tool === 'highlighter' ? { highlighter: true } : {}),
+      };
       beginGesture(docId);
       ops.add(el);
       drag.current = { kind: 'brush', id, pts: [p] };
@@ -511,7 +575,7 @@ export function Edgeless({ docId }: { docId: string }) {
     for (const n of document.elementsFromPoint(cx, cy)) {
       const id = (n as HTMLElement).closest?.('[data-el-id]')?.getAttribute('data-el-id');
       const el = id ? byIdRef.current.get(id) : undefined;
-      if (el && el.type !== 'note' && el.type !== 'frame' && !d.ids.has(el.id)) {
+      if (el && el.type !== 'note' && el.type !== 'frame' && el.type !== 'mindmap' && !isLocked(el) && !d.ids.has(el.id)) {
         d.ids.add(el.id);
         setHidden(new Set(d.ids));
       }
@@ -639,6 +703,23 @@ export function Edgeless({ docId }: { docId: string }) {
         ops.patch(d.id, r);
         break;
       }
+      case 'mindnode': {
+        if (!d.moved && Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) * vpRef.current.zoom < 5) return;
+        d.moved = true;
+        let target: string | null = null;
+        for (const n of document.elementsFromPoint(e.clientX, e.clientY)) {
+          const hit = (n as HTMLElement).closest?.<HTMLElement>(`[data-mind-node][data-el-id="${d.el}"]`)?.dataset.mindNode;
+          if (hit && hit !== d.node) {
+            target = hit;
+            break;
+          }
+        }
+        const map = byIdRef.current.get(d.el);
+        if (target && map?.type === 'mindmap' && !reparent(map.root, d.node, target)) target = null;
+        d.target = target;
+        setMindDrop(target);
+        break;
+      }
       case 'rotate': {
         const a = angleTo(d.center[0], d.center[1], p[0], p[1]);
         let deg = d.startRotate + a - d.startAngle;
@@ -689,6 +770,15 @@ export function Edgeless({ docId }: { docId: string }) {
     const cur = useStore.getState().docs[docId]?.elements.find((x) => 'id' in d && x.id === (d as { id?: string }).id);
     if (d.kind === 'marquee') setMarquee(null);
     setGuides([]);
+    if (d.kind === 'mindnode') {
+      setMindDrop(null);
+      const map = useStore.getState().docs[docId]?.elements.find((x) => x.id === d.el);
+      const next = d.target && map?.type === 'mindmap' ? reparent(map.root, d.node, d.target) : null;
+      if (next) {
+        historyBoundary(docId);
+        ops.patch(d.el, { root: next } as Partial<MindmapElement>);
+      }
+    }
     if (d.kind === 'create' && cur) {
       if (cur.w < 8 || cur.h < 8) {
         const [w, h] = d.elType === 'frame' ? [800, 480] : [160, 100];
@@ -724,6 +814,8 @@ export function Edgeless({ docId }: { docId: string }) {
         if (presenting !== null) return setPresenting(null);
         if (slicing) return setSlicing(null);
         if (editing) return stopEditing();
+        if (mindEditing) return setMindEditing(null);
+        if (mindFocus) return setMindFocus(null);
         setSelection([]);
         setTool('select');
         return;
@@ -742,6 +834,7 @@ export function Edgeless({ docId }: { docId: string }) {
       }
       const mod = e.metaKey || e.ctrlKey;
       const sel = selectionRef.current;
+      if (mindKey(e)) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) {
         e.preventDefault();
         removeSelected(sel);
@@ -782,8 +875,9 @@ export function Edgeless({ docId }: { docId: string }) {
         const free = sel.filter((sid) => !isLocked(byIdRef.current.get(sid)));
         if (free.length) useStore.getState().updateDoc(docId, (d) => applyOffsets(d, new Map(free.map((sid) => [sid, [dx, dy] as [number, number]]))));
       } else if (!mod && !e.altKey) {
-        const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame' };
-        const next = map[e.key.toLowerCase()];
+        const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame', m: 'mindmap' };
+        let next = map[e.key.toLowerCase()];
+        if (next === 'brush' && e.shiftKey) next = 'highlighter';
         // pressing C again while drawing connectors switches the kind of line
         if (next === 'connector' && toolRef.current === 'connector') {
           const order: ConnectorMode[] = ['curve', 'elbow', 'straight'];
@@ -872,7 +966,7 @@ export function Edgeless({ docId }: { docId: string }) {
       window.removeEventListener('cut', copyOrCut);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, editing, presenting, slicing, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
+  }, [docId, editing, presenting, slicing, mindEditing, mindFocus, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
 
   const addImage = async (file: File, mx: number, my: number) => {
     // the bytes go to the file store; the element only references them
@@ -914,6 +1008,119 @@ export function Edgeless({ docId }: { docId: string }) {
     if (!blocks.length) return;
     historyBoundary(docId);
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
+  };
+
+  /* ---------- mind maps ---------- */
+
+  const patchTree = (elId: string, root: MindNode) => ops.patch(elId, { root } as Partial<MindmapElement>);
+
+  /** Keys while a mind map node is picked. Returns whether the key was used. */
+  const mindKey = (e: KeyboardEvent): boolean => {
+    const f = mindFocusRef.current;
+    if (!f || mindEditing) return false;
+    const map = byIdRef.current.get(f.el);
+    if (map?.type !== 'mindmap' || isLocked(map)) return false;
+    const mod = e.metaKey || e.ctrlKey;
+    const focusNew = (root: MindNode, id: string) => {
+      historyBoundary(docId);
+      patchTree(map.id, root);
+      setMindFocus({ el: map.id, node: id });
+      setMindEditing(id);
+    };
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const n = newMindNode();
+      focusNew(addChild(map.root, f.node, n), n.id);
+      return true;
+    }
+    if (e.key === 'Enter' && !mod) {
+      e.preventDefault();
+      const n = newMindNode();
+      focusNew(f.node === map.root.id ? addChild(map.root, f.node, n) : addSibling(map.root, f.node, n), n.id);
+      return true;
+    }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && f.node !== map.root.id) {
+      e.preventDefault();
+      const parent = parentOf(map.root, f.node);
+      historyBoundary(docId);
+      patchTree(map.id, removeNode(map.root, f.node));
+      setMindFocus({ el: map.id, node: parent?.id ?? map.root.id });
+      return true;
+    }
+    if (e.key.startsWith('Arrow') && !mod) {
+      e.preventDefault();
+      const nodes = mindmapLayout(map).nodes;
+      const cur = nodes.find((n) => n.id === f.node);
+      if (!cur) return true;
+      let to: string | undefined;
+      const kids = nodes.filter((n) => n.parentId === cur.id);
+      const outward = (dir: 1 | -1) => (cur.depth === 0 ? kids.find((k) => k.side === dir)?.id : cur.side === dir ? kids[0]?.id : cur.parentId ?? undefined);
+      if (e.key === 'ArrowRight') to = outward(1);
+      else if (e.key === 'ArrowLeft') to = outward(-1);
+      else {
+        const sibs = nodes.filter((n) => n.parentId === cur.parentId && n.side === cur.side).sort((a, b) => a.y - b.y);
+        const i = sibs.findIndex((n) => n.id === cur.id);
+        to = sibs[i + (e.key === 'ArrowDown' ? 1 : -1)]?.id;
+      }
+      if (to) setMindFocus({ el: map.id, node: to });
+      return true;
+    }
+    // typing starts writing the picked topic, replacing its text
+    if (e.key.length === 1 && !mod && !e.altKey) {
+      e.preventDefault();
+      historyBoundary(docId);
+      patchTree(map.id, mapNode(map.root, f.node, (n) => ({ ...n, text: e.key })));
+      setMindEditing(f.node);
+      return true;
+    }
+    if (e.key === 'Escape') return false;
+    return false;
+  };
+
+  const toggleMindNode = (elId: string, nodeId: string) => {
+    const map = byIdRef.current.get(elId);
+    if (map?.type !== 'mindmap') return;
+    historyBoundary(docId);
+    patchTree(elId, mapNode(map.root, nodeId, (n) => ({ ...n, collapsed: n.collapsed ? undefined : true })));
+  };
+
+  /* ---------- templates and stickers ---------- */
+
+  const viewCentre = (): [number, number] => {
+    const c = containerRef.current!;
+    const r = c.getBoundingClientRect();
+    return toModel(r.left + c.clientWidth / 2, r.top + c.clientHeight / 2);
+  };
+
+  const insertTemplate = (t: Template) => {
+    const els = t.build();
+    const boxes = els.filter((x) => x.type !== 'connector').map((x) => (x.type === 'mindmap' ? mindmapBounds(x) : x));
+    const b = boundsOf(boxes);
+    if (!b) return;
+    const [cx, cy] = viewCentre();
+    const dx = cx - (b.x + b.w / 2);
+    const dy = cy - (b.y + b.h / 2);
+    for (const x of els) {
+      x.x += dx;
+      x.y += dy;
+    }
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      // frames go underneath everything else
+      d.elements.unshift(...els.filter((x) => x.type === 'frame'));
+      d.elements.push(...els.filter((x) => x.type !== 'frame'));
+    });
+    setTool('select');
+    setSelection(els.filter((x) => x.type !== 'connector').map((x) => x.id));
+  };
+
+  const insertSticker = (sticker: string) => {
+    const [cx, cy] = viewCentre();
+    const s = newSticker(sticker, cx, cy);
+    historyBoundary(docId);
+    ops.add(s);
+    setTool('select');
+    setSelection([s.id]);
   };
 
   /* ---------- note slicer ---------- */
@@ -1064,10 +1271,11 @@ export function Edgeless({ docId }: { docId: string }) {
   // change on its own, without any element changing)
   const pageNotes = pageOrderKey ? pageOrderKey.split(',') : [];
   const onlyConnectors = selected.length > 0 && selected.every((s) => s.type === 'connector');
-  const handles: Handle[] =
-    selected.length === 1 && selected[0].type === 'note'
+  const handles: Handle[] = selected.some((s) => s.type === 'mindmap' || s.type === 'group')
+    ? []
+    : selected.length === 1 && selected[0].type === 'note'
       ? ['e', 'w']
-      : selected.length === 1 && selected[0].type === 'text'
+      : selected.length === 1 && (selected[0].type === 'text' || selected[0].type === 'sticker')
         ? ['nw', 'ne', 'se', 'sw']
         : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
@@ -1121,6 +1329,21 @@ export function Edgeless({ docId }: { docId: string }) {
               return <FrameView key={el.id} el={el} {...common} />;
             case 'image':
               return <ImageView key={el.id} el={el} {...common} />;
+            case 'sticker':
+              return <StickerView key={el.id} el={el} {...common} />;
+            case 'mindmap':
+              return (
+                <MindmapView
+                  key={el.id}
+                  docId={docId}
+                  el={el}
+                  focus={mindFocus?.el === el.id ? mindFocus.node : null}
+                  editingNode={mindFocus?.el === el.id ? mindEditing : null}
+                  dropTarget={mindDrop}
+                  onDoneEditing={() => setMindEditing(null)}
+                  onToggle={(n) => toggleMindNode(el.id, n)}
+                />
+              );
             case 'connector':
               return <ConnectorView key={el.id} el={el} geometry={connectorGeometry(el, byId)} selected={selection.includes(el.id)} {...common} />;
           }
@@ -1173,7 +1396,7 @@ export function Edgeless({ docId }: { docId: string }) {
 
       {presenting === null && (
         <>
-          {selBounds && !editing && drag.current?.kind !== 'move' && (
+          {selBounds && !editing && !mindEditing && drag.current?.kind !== 'move' && (
             <ElementToolbar
               docId={docId}
               selected={selected}
@@ -1211,6 +1434,10 @@ export function Edgeless({ docId }: { docId: string }) {
             setBrush={setBrush}
             connectorMode={connectorTool}
             setConnectorMode={setConnectorTool}
+            marker={marker}
+            setMarker={setMarker}
+            onInsertTemplate={insertTemplate}
+            onInsertSticker={insertSticker}
           />
           <ZoomBar
             zoom={vp.zoom}

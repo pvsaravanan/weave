@@ -12,6 +12,11 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  ArrowRightFromLine,
+  ArrowLeftFromLine,
+  Highlighter,
+  Network,
+  LayoutTemplate,
   PanelTop,
   Scissors,
   AlignLeft,
@@ -52,12 +57,15 @@ import {
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import { CANVAS_FONTS, CONNECTOR_CAPS, NOTE_SHADOWS, type NoteElement, type NoteShadow, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
+import { CANVAS_FONTS, CONNECTOR_CAPS, MINDMAP_STYLES, NOTE_SHADOWS, type MindmapElement, type NoteElement, type NoteShadow, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
 import { FONT_LABELS, connectorCaps, connectorMode, textCss } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
 import { MenuButton, MenuItem } from '../components/ui';
+import { useMemo, useState } from 'react';
+import { boundsOf } from '@weave/core/geometry';
+import { EMOJI_STICKERS, STICKERS, TEMPLATES, type Template } from './templates';
 import type { Alignment } from '@weave/core/canvas';
 
 const ALIGN: { how: Alignment; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
@@ -69,7 +77,7 @@ const ALIGN: { how: Alignment; label: string; icon: React.ComponentType<{ size?:
   { how: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal },
 ];
 
-export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'brush' | 'eraser' | 'connector' | 'frame';
+export type Tool = 'select' | 'hand' | 'note' | 'text' | 'shape' | 'brush' | 'highlighter' | 'eraser' | 'connector' | 'frame' | 'mindmap';
 
 const SHAPES: { kind: ShapeKind; icon: React.ComponentType<{ size?: number | string }>; label: string }[] = [
   { kind: 'rect', icon: Square, label: 'Rectangle' },
@@ -86,9 +94,11 @@ const TOOLS: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>
   { tool: 'text', icon: Type, label: 'Text', key: 'T' },
   { tool: 'shape', icon: Shapes, label: 'Shape', key: 'S' },
   { tool: 'brush', icon: PenLine, label: 'Pen', key: 'P' },
+  { tool: 'highlighter', icon: Highlighter, label: 'Highlighter', key: '⇧P' },
   { tool: 'eraser', icon: Eraser, label: 'Eraser', key: 'E' },
   { tool: 'connector', icon: Spline, label: 'Connector', key: 'C' },
   { tool: 'frame', icon: Frame, label: 'Frame', key: 'F' },
+  { tool: 'mindmap', icon: Network, label: 'Mind map', key: 'M' },
 ];
 
 export function MainToolbar({
@@ -100,6 +110,10 @@ export function MainToolbar({
   setBrush,
   connectorMode,
   setConnectorMode,
+  marker,
+  setMarker,
+  onInsertTemplate,
+  onInsertSticker,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -109,6 +123,10 @@ export function MainToolbar({
   setBrush: (b: { color: string; width: number }) => void;
   connectorMode: ConnectorMode;
   setConnectorMode: (m: ConnectorMode) => void;
+  marker: { color: string; width: number };
+  setMarker: (b: { color: string; width: number }) => void;
+  onInsertTemplate: (t: Template) => void;
+  onInsertSticker: (sticker: string) => void;
 }) {
   return (
     <div className="edgeless-ui main-toolbar-wrap">
@@ -117,6 +135,21 @@ export function MainToolbar({
           {SHAPES.map((s) => (
             <button key={s.kind} title={s.label} className={shapeKind === s.kind ? 'active' : ''} onClick={() => setShapeKind(s.kind)}>
               <s.icon size={18} />
+            </button>
+          ))}
+        </div>
+      )}
+      {tool === 'highlighter' && (
+        <div className="sub-toolbar">
+          {[12, 20, 32].map((w) => (
+            <button key={w} title={`${w}px`} className={marker.width === w ? 'active' : ''} onClick={() => setMarker({ ...marker, width: w })}>
+              <span className="dot" style={{ width: w / 2 + 4, height: w / 2 + 4, background: 'currentColor', opacity: 0.5 }} />
+            </button>
+          ))}
+          <span className="sep" />
+          {MARKER_COLORS.map((c) => (
+            <button key={c} className={marker.color === c ? 'active' : ''} onClick={() => setMarker({ ...marker, color: c })}>
+              <span className="swatch" style={{ background: c, opacity: 0.6 }} />
             </button>
           ))}
         </div>
@@ -159,8 +192,118 @@ export function MainToolbar({
             </button>
           );
         })}
+        <span className="sep" />
+        <TemplatesButton onTemplate={onInsertTemplate} onSticker={onInsertSticker} />
       </div>
     </div>
+  );
+}
+
+const MARKER_COLORS = ['var(--c-yellow)', 'var(--c-green)', 'var(--c-pink)', 'var(--c-blue)', 'var(--c-orange)'];
+
+/** Templates and stickers: a searchable panel above the toolbar. */
+function TemplatesButton({ onTemplate, onSticker }: { onTemplate: (t: Template) => void; onSticker: (s: string) => void }) {
+  const [tab, setTab] = useState<'templates' | 'stickers'>('templates');
+  const [q, setQ] = useState('');
+  const query = q.trim().toLowerCase();
+  const templates = TEMPLATES.filter((t) => !query || `${t.name} ${t.category} ${t.keywords}`.toLowerCase().includes(query));
+  const stickers = STICKERS.filter((s) => !query || s.name.toLowerCase().includes(query));
+  const categories = [...new Set(templates.map((t) => t.category))];
+  return (
+    <MenuButton title="Templates and stickers" button={<LayoutTemplate size={20} />} align="end">
+      {(close) => (
+        <div className="menu templates-panel" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="templates-head">
+            <div className="tb-segmented" role="tablist">
+              <button role="tab" aria-selected={tab === 'templates'} className={`tb-btn text${tab === 'templates' ? ' active' : ''}`} onClick={() => setTab('templates')}>
+                Templates
+              </button>
+              <button role="tab" aria-selected={tab === 'stickers'} className={`tb-btn text${tab === 'stickers' ? ' active' : ''}`} onClick={() => setTab('stickers')}>
+                Stickers
+              </button>
+            </div>
+            <input className="input sm" placeholder="Search" aria-label="Search templates and stickers" value={q} onChange={(e) => setQ(e.target.value)} onMouseDown={(e) => e.stopPropagation()} />
+          </div>
+          <div className="templates-body">
+            {tab === 'templates' &&
+              categories.map((c) => (
+                <div key={c}>
+                  <div className="menu-title">{c}</div>
+                  <div className="template-grid">
+                    {templates
+                      .filter((t) => t.category === c)
+                      .map((t) => (
+                        <button key={t.id} className="template-card" onClick={() => (onTemplate(t), close())}>
+                          <TemplatePreview t={t} />
+                          <span>{t.name}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              ))}
+            {tab === 'templates' && !templates.length && <div className="nav-empty">No templates match</div>}
+            {tab === 'stickers' && (
+              <>
+                <div className="sticker-grid">
+                  {stickers.map((s) => (
+                    <button key={s.id} className="sticker-option" title={s.name} aria-label={s.name} onClick={() => (onSticker(s.id), close())}>
+                      <svg viewBox="0 0 100 100" width="40" height="40">
+                        {s.draw()}
+                      </svg>
+                    </button>
+                  ))}
+                </div>
+                {!query && (
+                  <>
+                    <div className="menu-title">Emoji</div>
+                    <div className="sticker-grid">
+                      {EMOJI_STICKERS.map((e) => (
+                        <button key={e} className="sticker-option emoji" aria-label={e} onClick={() => (onSticker(`emoji:${e}`), close())}>
+                          {e}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </MenuButton>
+  );
+}
+
+/** A tiny drawing of a template: its elements as boxes in their colours. */
+function TemplatePreview({ t }: { t: Template }) {
+  const els = useMemo(() => t.build(), [t]);
+  const boxes = els.filter((e) => e.type !== 'connector' && e.type !== 'group');
+  const b = boundsOf(boxes.map((e) => (e.type === 'mindmap' ? { x: e.x - 120, y: e.y - 60, w: 360, h: 160 } : e)));
+  if (!b) return <span className="template-preview" />;
+  return (
+    <svg className="template-preview" viewBox={`${b.x - 10} ${b.y - 10} ${b.w + 20} ${b.h + 20}`} preserveAspectRatio="xMidYMid meet">
+      {boxes.map((e) =>
+        e.type === 'mindmap' ? (
+          <g key={e.id} fill="none" stroke="var(--c-blue)" strokeWidth="8">
+            <rect x={e.x - 40} y={e.y - 20} width="80" height="40" rx="20" fill="var(--f-blue)" />
+            <path d={`M${e.x + 40} ${e.y} C ${e.x + 100} ${e.y}, ${e.x + 100} ${e.y - 50}, ${e.x + 160} ${e.y - 50} M${e.x + 40} ${e.y} H ${e.x + 160}`} />
+            <path d={`M${e.x - 40} ${e.y} C ${e.x - 100} ${e.y}, ${e.x - 100} ${e.y + 50}, ${e.x - 160} ${e.y + 50}`} />
+          </g>
+        ) : (
+          <rect
+            key={e.id}
+            x={e.x}
+            y={e.y}
+            width={e.w}
+            height={e.h}
+            rx={e.type === 'shape' && e.shape === 'ellipse' ? Math.min(e.w, e.h) / 2 : 10}
+            fill={e.type === 'shape' ? e.fill : e.type === 'note' ? e.background : e.type === 'frame' ? e.background : 'var(--bg-hover)'}
+            stroke={e.type === 'shape' ? e.stroke : 'var(--border-strong)'}
+            strokeWidth="4"
+          />
+        ),
+      )}
+    </svg>
   );
 }
 
@@ -461,6 +604,41 @@ export function LineStyleButton({
   );
 }
 
+const LAYOUTS: { layout: MindmapElement['layout']; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
+  { layout: 'right', label: 'Grow right', icon: ArrowRightFromLine },
+  { layout: 'balance', label: 'Both sides', icon: ArrowLeftRight },
+  { layout: 'left', label: 'Grow left', icon: ArrowLeftFromLine },
+];
+
+/** A mind map's style (1–4) and which way it grows. */
+function MindmapControls({ map, patchAll }: { map: MindmapElement; patchAll: (p: Record<string, unknown>) => void }) {
+  return (
+    <>
+      <div className="tb-segmented" role="radiogroup" aria-label="Style">
+        {MINDMAP_STYLES.map((s) => (
+          <button key={s} role="radio" aria-checked={map.style === s} className={`tb-btn mind-style-pick${map.style === s ? ' active' : ''}`} title={`Style ${s}`} onClick={() => patchAll({ style: s })}>
+            <svg width="22" height="16" viewBox="0 0 22 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+              {s === 1 && <rect x="1" y="5" width="8" height="6" rx="3" fill="currentColor" />}
+              {s === 2 && <path d="M1 11 H9" />}
+              {s === 3 && <rect x="1" y="5" width="8" height="6" rx="1" />}
+              {s === 4 && <rect x="1" y="5" width="8" height="6" rx="3" opacity="0.5" fill="currentColor" stroke="none" />}
+              <path d={s === 3 ? 'M9 8 H13 V3 H16 M13 8 V13 H16' : 'M9 8 C13 8 12 3 16 3 M9 8 C13 8 12 13 16 13'} />
+              <path d="M16 3 H21 M16 13 H21" />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <div className="tb-segmented" role="radiogroup" aria-label="Layout">
+        {LAYOUTS.map((l) => (
+          <button key={l.layout} role="radio" aria-checked={map.layout === l.layout} className={`tb-btn${map.layout === l.layout ? ' active' : ''}`} title={l.label} onClick={() => patchAll({ layout: l.layout })}>
+            <l.icon size={16} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 const SHADOW_LABEL: Record<NoteShadow, string> = { none: 'None', box: 'Box', float: 'Float', paper: 'Paper', sticker: 'Sticker' };
 
 /** A note's shadow, border and corners. */
@@ -706,6 +884,7 @@ export function ElementToolbar({
       {only === 'connector' && (
         <ConnectorControls first={first as ConnectorElement} patchAll={patchAll} onLabel={onLabel} single={selected.length === 1} />
       )}
+      {only === 'mindmap' && <MindmapControls map={first as MindmapElement} patchAll={patchAll} />}
       {only === 'note' && (
         <>
           <ColorButton label="Background" value={'background' in first ? first.background : undefined} colors={NOTE_BG} onPick={(c) => patchAll({ background: c })} />

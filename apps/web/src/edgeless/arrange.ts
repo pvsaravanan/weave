@@ -2,6 +2,7 @@ import type { Doc, SurfaceElement } from '@weave/model/types';
 import { boundsOf, contains, type Rect } from '@weave/core/geometry';
 import { rotatedBounds } from '@weave/core/canvas';
 import { connectorBounds } from './elements';
+import { mindmapBounds } from './mindmapView';
 
 /**
  * Moving whole things on the canvas: a frame carries what sits inside it, a group its members,
@@ -29,6 +30,7 @@ function groupBounds(byId: Map<string, SurfaceElement>): Map<string, Rect> {
 export function boundsFor(e: SurfaceElement, byId: Map<string, SurfaceElement>): Rect {
   if (e.type === 'connector') return connectorBounds(e, byId);
   if (e.type === 'group') return groupBounds(byId).get(e.id) ?? { x: e.x, y: e.y, w: 0, h: 0 };
+  if (e.type === 'mindmap') return mindmapBounds(e);
   return rotatedBounds(e, e.rotate);
 }
 

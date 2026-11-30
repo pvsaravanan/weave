@@ -12,9 +12,11 @@ import type {
   ImageElement,
   NoteElement,
   ShapeElement,
+  StickerElement,
   SurfaceElement,
   TextElement,
 } from '@weave/model/types';
+import { stickerDef } from './templates';
 import { elementOps } from '@weave/store/ops';
 import { NoteEditor } from '../editor/NoteEditor';
 import { rectEdgePoint, smoothPath, type Rect } from '@weave/core/geometry';
@@ -383,7 +385,15 @@ export const BrushView = memo(function BrushView({ el }: ElProps<BrushElement>) 
       style={{ left: el.x, top: el.y, width: Math.max(1, el.w), height: Math.max(1, el.h), overflow: 'visible', ...turn(el.rotate) }}
     >
       <path d={d} className="hit" data-el-id={el.id} strokeWidth={Math.max(12, el.width + 8)} />
-      <path d={d} fill="none" stroke={el.color} strokeWidth={el.width} strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d={d}
+        fill="none"
+        stroke={el.color}
+        strokeWidth={el.width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={el.highlighter ? 'highlighter-stroke' : undefined}
+      />
     </svg>
   );
 });
@@ -394,6 +404,24 @@ export const FrameView = memo(function FrameView({ el }: ElProps<FrameElement>) 
       <div className="frame-title" data-el-id={el.id}>
         {el.title || 'Frame'}
       </div>
+    </div>
+  );
+});
+
+export const StickerView = memo(function StickerView({ el }: ElProps<StickerElement>) {
+  const def = stickerDef(el.sticker);
+  const emoji = el.sticker.startsWith('emoji:') ? el.sticker.slice(6) : null;
+  return (
+    <div className="el el-sticker" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, ...turn(el.rotate) }}>
+      {def ? (
+        <svg viewBox="0 0 100 100" width="100%" height="100%" aria-label={def.name}>
+          {def.draw()}
+        </svg>
+      ) : (
+        <span className="sticker-emoji" style={{ fontSize: Math.min(el.w, el.h) * 0.82 }}>
+          {emoji ?? '⭐'}
+        </span>
+      )}
     </div>
   );
 });
