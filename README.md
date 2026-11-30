@@ -8,10 +8,14 @@ and present around it. Everything is stored in your browser (IndexedDB); nothing
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # static build in dist/ (relative paths, host anywhere)
-npm test           # unit tests (vitest)
+npm run dev        # http://localhost:5173 (extra flags pass through: npm run dev -- --port 3000)
+npm run build      # static build in apps/web/dist/ (relative paths, host anywhere)
+npm test           # unit tests for every package (vitest)
+npm run typecheck  # type-check every package
 ```
+
+Weave is an npm workspaces monorepo. Run commands from the repo root; to work on one package,
+use `-w`, e.g. `npm test -w @weave/core`.
 
 ## Features
 
@@ -98,13 +102,32 @@ every feature with working content. To add one to an existing workspace, press `
 
 ## Architecture
 
-| Path | Purpose |
+```
+apps/
+  web/              @weave/web — the Vite + React app
+packages/
+  model/            @weave/model — data model types (no dependencies)
+  core/             @weave/core — framework-free logic
+  store/            @weave/store — state, persistence and undo
+  test-utils/       @weave/test-utils — shared test helpers
+```
+
+Packages depend only downward (`model` ← `core` ← `store` ← `web`) and expose their TypeScript
+source as subpaths, e.g. `import { visibleRows } from '@weave/core/database'`, so there is no
+build step between packages.
+
+| Package | Purpose |
 | --- | --- |
-| `src/store/` | Zustand + Immer store with incremental IndexedDB persistence (one record per doc, plus workspace meta and per-doc undo history, written only when changed), transactional cross-doc undo (`historyCodec.ts`), block / element operations |
-| `src/editor/` | contentEditable block editor, slash & mention menus, format toolbar, caret utilities |
-| `src/edgeless/` | Canvas renderer, interaction state machine, toolbars |
-| `src/pages/`, `src/components/` | App shell, sidebar, lists, doc page, quick search, settings |
-| `src/lib/` | Markdown import/export, HTML sanitizing, database logic, geometry, dates |
+| `packages/model` | Workspaces, docs, blocks, databases and canvas elements; page order of notes |
+| `packages/core` | Database engine (columns, relations, rollups, kanban), sandboxed formula interpreter, Markdown / rich HTML / CSV conversion, HTML sanitizing and URL allow-list, dates, geometry, ids |
+| `packages/store` | Zustand + Immer store with incremental IndexedDB persistence (one record per doc, plus workspace meta and per-doc undo history, written only when changed), failed-write retry and unload journal, transactional cross-doc undo (`historyCodec.ts`), attachment storage, workspace import / export, block / element operations, single-tab lock |
+| `packages/test-utils` | In-memory `idb-keyval` used by tests |
+| `apps/web/src/editor` | contentEditable block editor, slash & mention menus, format toolbar, database and file blocks, PDF previews |
+| `apps/web/src/edgeless` | Canvas renderer, interaction state machine, toolbars |
+| `apps/web/src/pages`, `apps/web/src/components` | App shell, sidebar, lists, doc page, quick search, settings |
+| `apps/web/src/onboarding` | Starter workspace and feature tour |
+
+Each package keeps its tests in `test/`.
 
 A doc is a list of surface elements. Page mode renders the `note` elements marked `inPage`.
 Edgeless mode renders every element on the canvas. Undo snapshots are cheap because Immer keeps
