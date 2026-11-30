@@ -979,6 +979,8 @@ export function Edgeless({ docId }: { docId: string }) {
     const paste = async (e: ClipboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) return;
+      // whatever lands should be grabbable straight away: a drawing tool would draw on it instead
+      setTool('select');
       const c = containerRef.current!;
       const [mx, my] = toModel(c.getBoundingClientRect().left + c.clientWidth / 2, c.getBoundingClientRect().top + c.clientHeight / 2);
       const files = Array.from(e.clipboardData?.files ?? []);
@@ -1549,6 +1551,7 @@ export function Edgeless({ docId }: { docId: string }) {
         const files = Array.from(e.dataTransfer.files);
         if (!files.length) return;
         e.preventDefault();
+        setTool('select');
         const [mx, my] = toModel(e.clientX, e.clientY);
         void addFiles(files, mx, my);
       }}
