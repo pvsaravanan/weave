@@ -6367,6 +6367,8 @@ html.is-grabbing * {
 }
 .el-mindmap {
   pointer-events: none;
+  /* styles 3 and 4: the yellow of their centre (and style 4's lines and outlines) */
+  --mind-yellow: #f2cf5b;
 }
 .mind-links {
   position: absolute;
@@ -6378,8 +6380,8 @@ html.is-grabbing * {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 8px 14px;
-  border-radius: 10px;
+  padding: 6px 14px;
+  border-radius: 8px;
   border: 2px solid var(--branch);
   background: var(--bg);
   color: var(--text);
@@ -6388,13 +6390,12 @@ html.is-grabbing * {
   pointer-events: auto;
   cursor: var(--cursor-grab);
 }
+/* style 1: white boxes; the centre outlined in blue, each branch in its colour */
 .mind-node.depth-0 {
-  padding: 12px 22px;
-  border-radius: 999px;
-  font-weight: 600;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  padding: 10px 22px;
+  border: 3px solid #5ea4ec;
+  border-radius: 10px;
+  font-weight: 500;
 }
 .mind-text {
   outline: none;
@@ -6417,30 +6418,46 @@ html.is-grabbing * {
   box-shadow: 0 0 0 3px var(--accent);
   transform: scale(1.04);
 }
-/* style 2: plain text underlined by its branch */
-.mind-style-2 .mind-node:not(.depth-0) {
+/* style 2: handwriting, no boxes; the branch lines run up to the words */
+.mind-style-2 .mind-node,
+.mind-style-2 .mind-node.depth-0 {
   border: 0;
-  border-bottom: 2.5px solid var(--branch);
-  border-radius: 0;
   background: transparent;
+  padding: 4px 6px;
+  font-family: 'Caveat Variable', 'Segoe Print', cursive;
+  font-weight: 700;
+  font-style: italic;
+  font-size: 1.2em;
 }
-/* style 3: tinted boxes */
-.mind-style-3 .mind-node:not(.depth-0) {
+.mind-style-2 .mind-node.depth-0 {
+  font-size: 1.35em;
+}
+/* style 3: bold boxes with a hard black shadow, joined by black right angles */
+.mind-style-3 .mind-node {
+  border: 2px solid #111;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--branch) 16%, var(--bg));
+  background: #93cdf8;
+  color: #111;
+  font-weight: 700;
+  box-shadow: 4px 4px 0 #111;
 }
 .mind-style-3 .mind-node.depth-0 {
-  border-radius: 8px;
+  border: 2px solid #111;
+  border-radius: 6px;
+  background: var(--mind-yellow);
 }
-/* style 4: soft pills */
+/* style 4: a yellow pill in the middle, white topics outlined in yellow */
 .mind-style-4 .mind-node {
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--branch) 22%, var(--bg));
+  border: 2px solid var(--mind-yellow);
+  border-radius: 9px;
+  background: var(--bg);
 }
 .mind-style-4 .mind-node.depth-0 {
-  background: var(--text);
-  color: var(--bg);
+  border: 0;
+  border-radius: 10px;
+  background: var(--mind-yellow);
+  color: #2b2200;
+  font-weight: 500;
 }
 .mind-toggle {
   position: absolute;

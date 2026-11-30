@@ -5,11 +5,11 @@ import { fontSizeAt, layoutMindmap, mapNode, type LaidNode, type MindmapLayout }
 
 /** Branch colours, in order of the root's children. */
 export const BRANCH_COLORS = [
-  'var(--c-blue)',
   'var(--c-purple)',
   'var(--c-pink)',
   'var(--c-orange)',
   'var(--c-green)',
+  'var(--c-blue)',
   'var(--c-teal)',
   'var(--c-red)',
   'var(--c-yellow)',
@@ -38,13 +38,14 @@ function link(p: LaidNode, c: LaidNode, style: number): string {
   const x1 = side === 1 ? p.x + p.w : p.x;
   const y1 = p.y + p.h / 2;
   const x2 = side === 1 ? c.x : c.x + c.w;
-  const y2 = style === 2 ? c.y + c.h : c.y + c.h / 2;
+  const y2 = c.y + c.h / 2;
+  // style 3: right-angled lines from a trunk halfway across
   if (style === 3) {
     const mx = (x1 + x2) / 2;
     return `M${x1},${y1} H${mx} V${y2} H${x2}`;
   }
   const mx = (x1 + x2) / 2;
-  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}` + (style === 2 ? ` H${side === 1 ? c.x + c.w : c.x}` : '');
+  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
 }
 
 function NodeText({ docId, el, node, editing, onDone }: { docId: string; el: MindmapElement; node: LaidNode; editing: boolean; onDone: () => void }) {
@@ -121,7 +122,7 @@ export const MindmapView = memo(function MindmapView({
                 key={n.id}
                 d={link(by.get(n.parentId!)!, n, el.style)}
                 fill="none"
-                stroke={el.style === 4 ? 'var(--border-strong)' : colorOf(n)}
+                stroke={el.style === 3 ? 'var(--c-ink)' : el.style === 4 ? 'var(--mind-yellow)' : colorOf(n)}
                 strokeWidth={n.depth === 1 ? 2.5 : 2}
                 strokeLinecap="round"
               />

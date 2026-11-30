@@ -168,12 +168,11 @@ export function MindStyleArt({ style }: { style: 1 | 2 | 3 | 4 }) {
   if (style === 2)
     return (
       <svg {...small}>
-        <path d="M8 30 q4 -6 8 0 t8 0 t8 -2" fill="none" stroke="var(--text)" strokeWidth="2" strokeLinecap="round" />
+        <path d="M6 30 q3 -5 6 0 t6 0 t6 -1 t6 0" fill="none" stroke="var(--text)" strokeWidth="2.2" strokeLinecap="round" />
         {ends.map((y, i) => (
           <g key={y}>
-            <path d={`M34 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke={BR[i]} strokeWidth="2" />
-            <path d={`M58 ${y + 3} H86`} stroke={BR[i]} strokeWidth="2.5" strokeLinecap="round" />
-            <path d={`M62 ${y - 1} q3 -4 6 0 t6 0 t6 -1`} fill="none" stroke="var(--text)" strokeWidth="1.8" strokeLinecap="round" />
+            <path d={`M32 29 C46 29 46 ${y} 60 ${y}`} fill="none" stroke={BR[i]} strokeWidth="2" />
+            <path d={`M64 ${y} q3 -4 6 0 t6 0 t6 -1`} fill="none" stroke="var(--text)" strokeWidth="2" strokeLinecap="round" />
           </g>
         ))}
       </svg>
@@ -181,11 +180,13 @@ export function MindStyleArt({ style }: { style: 1 | 2 | 3 | 4 }) {
   if (style === 3)
     return (
       <svg {...small}>
-        <rect x="6" y="21" width="26" height="16" rx="3" fill="#f8d35c" stroke="#e5b52a" strokeWidth="1.5" />
+        <rect x="8" y="23" width="24" height="14" rx="2" fill="#111" />
+        <rect x="6" y="21" width="24" height="14" rx="2" fill="#f2cf5b" stroke="#111" strokeWidth="1.6" />
+        <path d="M30 28 H44 M44 12 V44 M44 12 H58 M44 28 H58 M44 44 H58" fill="none" stroke="#111" strokeWidth="1.8" />
         {ends.map((y) => (
           <g key={y}>
-            <path d={`M32 29 H44 V${y} H58`} fill="none" stroke="#e5b52a" strokeWidth="2" />
-            <rect x="58" y={y - 6} width="28" height="12" rx="2.5" fill="#fdf2c8" stroke="#e5b52a" strokeWidth="1.5" />
+            <rect x="60" y={y - 4} width="26" height="11" rx="2" fill="#111" />
+            <rect x="58" y={y - 6} width="26" height="11" rx="2" fill="#93cdf8" stroke="#111" strokeWidth="1.6" />
           </g>
         ))}
       </svg>
@@ -193,18 +194,18 @@ export function MindStyleArt({ style }: { style: 1 | 2 | 3 | 4 }) {
   if (style === 4)
     return (
       <svg {...small}>
-        <rect x="6" y="21" width="26" height="16" rx="8" fill="var(--text)" />
-        {ends.map((y, i) => (
+        <rect x="6" y="21" width="26" height="16" rx="6" fill="#f2cf5b" />
+        {ends.map((y) => (
           <g key={y}>
-            <path d={`M32 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke="#b9bdc4" strokeWidth="2" />
-            <rect x="58" y={y - 6} width="28" height="12" rx="6" fill={['#e3d8fb', '#fbd6e8', '#fde3c1'][i]} />
+            <path d={`M32 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke="#f2cf5b" strokeWidth="2" />
+            <rect x="58" y={y - 6} width="28" height="12" rx="4" fill="#fff" stroke="#f2cf5b" strokeWidth="2" />
           </g>
         ))}
       </svg>
     );
   return (
     <svg {...small}>
-      <rect x="6" y="21" width="26" height="16" rx="8" fill="#4c86f0" />
+      <rect x="6" y="21" width="26" height="16" rx="4" fill="#fff" stroke="#5ea4ec" strokeWidth="2.4" />
       {ends.map((y, i) => (
         <g key={y}>
           <path d={`M32 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke={BR[i]} strokeWidth="2.2" />
