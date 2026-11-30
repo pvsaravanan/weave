@@ -6575,10 +6575,11 @@ html.is-grabbing * {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
-  padding: 4px 12px 14px;
+  /* set in from the panel's sides and rounded bottom, so the scrollbar never touches them */
+  margin: 0 4px 10px 0;
+  padding: 4px 8px 8px 12px;
   overflow-y: auto;
   min-height: 0;
-  scrollbar-width: thin;
 }
 .sticker-card {
   height: 112px;
@@ -7314,4 +7315,42 @@ input.frame-title.editing {
 }
 .mind-style-3 .mind-node:hover {
   box-shadow: 5px 5px 0 #111;
+}
+
+/* lists that scroll inside a popover: a slim scrollbar, shown on hover, set in from the edges */
+.templates-grid,
+.picker-list,
+.frame-order-list,
+.link-picker .picker-list {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.templates-grid:hover,
+.picker-list:hover,
+.frame-order-list:hover {
+  scrollbar-color: var(--border-strong) transparent;
+}
+.templates-grid::-webkit-scrollbar,
+.picker-list::-webkit-scrollbar,
+.frame-order-list::-webkit-scrollbar {
+  width: 8px;
+}
+.templates-grid::-webkit-scrollbar-thumb,
+.picker-list::-webkit-scrollbar-thumb,
+.frame-order-list::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: transparent;
+}
+.templates-grid:hover::-webkit-scrollbar-thumb,
+.picker-list:hover::-webkit-scrollbar-thumb,
+.frame-order-list:hover::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+}
+.picker-list {
+  margin-bottom: 2px;
+}
+.frame-order-list {
+  margin: 0 3px 4px 0;
 }
