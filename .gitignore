@@ -1,0 +1,8 @@
+node_modules
+dist
+*.local
+.DS_Store
+# TypeScript build cache
+*.tsbuildinfo
+# Claude Code's local config (session keys, account data, chat history) — never commit
+.claude/
