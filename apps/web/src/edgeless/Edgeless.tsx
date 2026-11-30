@@ -33,7 +33,8 @@ import {
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
 import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type GapGuide, type Guide } from '@weave/core/canvas';
-import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type Tool } from './Toolbars';
+import { MainToolbar, ElementToolbar, ZoomBar, FrameOrderButton, FRAME_PRESETS, type FramePreset, type NoteKind, type Tool } from './Toolbars';
+import { parseEmbed } from '@weave/core/embeds';
 import { MindmapView, mindmapBounds, mindmapLayout } from './mindmapView';
 import { newSticker, type Template } from './templates';
 import { parseMindmapFile, addChild, addSibling, mapNode, newMindNode, parentOf, removeNode, reparent, starterMindmap } from '@weave/core/mindmap';
@@ -147,6 +148,8 @@ export function Edgeless({ docId }: { docId: string }) {
   // the kind of line the connector tool draws (C again cycles it)
   const [connectorTool, setConnectorTool] = useState<ConnectorMode>('curve');
   const [marker, setMarker] = useState({ color: 'var(--c-yellow)', width: 20 });
+  // what a new note starts as (the note tool's menu)
+  const [noteKind, setNoteKind] = useState<NoteKind>('paragraph');
   // mind maps: the node picked (keyboard target), the one being typed in, and a drop target while dragging
   const [mindFocus, setMindFocus] = useState<{ el: string; node: string } | null>(null);
   const [mindEditing, setMindEditing] = useState<string | null>(null);
@@ -499,7 +502,7 @@ export function Edgeless({ docId }: { docId: string }) {
         }
       }
     } else if (tool === 'note') {
-      const note = newNote([newBlock()], { x: p[0] - 180, y: p[1] - 24, w: 360, h: 60, inPage: false, background: 'var(--note-yellow)' });
+      const note = newNote([newBlock(noteKind)], { x: p[0] - 180, y: p[1] - 24, w: 360, h: 60, inPage: false, background: 'var(--note-yellow)' });
       ops.add(note);
       setTool('select');
       setSelection([note.id]);
@@ -1320,6 +1323,30 @@ export function Edgeless({ docId }: { docId: string }) {
     toast(`Imported “${f.name}”`);
   };
 
+  /** Link tool: a doc as a linked-doc card, a web page as a bookmark (or an embed for known players). */
+  const insertLink = (target: { docId: string } | { url: string }) => {
+    const [cx, cy] = viewCentre();
+    historyBoundary(docId);
+    if ('docId' in target) {
+      addNote([newBlock('linked', '', { docId: target.docId })], cx, cy, 380);
+    } else {
+      const embed = (['youtube', 'figma', 'loom', 'github'] as const).map((p) => parseEmbed(target.url, p)).find(Boolean);
+      const url = normalizeUrl(target.url);
+      if (embed) addNote([newBlock('embed', '', { embed: embed.provider, url: embed.url })], cx, cy, embed.provider === 'github' ? 420 : 560);
+      else if (url) addNote([newBlock('bookmark', '', { url, caption: titleFromUrl(url) })], cx, cy, 420);
+      else return toast('That doesn’t look like a web address');
+    }
+    setTool('select');
+  };
+
+  const pickImage = async () => {
+    const f = await pickFile('image/*');
+    if (!f) return;
+    const [cx, cy] = viewCentre();
+    await addFiles([f], cx, cy);
+    setTool('select');
+  };
+
   const insertSticker = (sticker: string) => {
     const [cx, cy] = viewCentre();
     const s = newSticker(sticker, cx, cy);
@@ -1696,6 +1723,11 @@ export function Edgeless({ docId }: { docId: string }) {
             onInsertTemplate={insertTemplate}
             onInsertSticker={insertSticker}
             onImportMindmap={() => void importMindmap()}
+            noteKind={noteKind}
+            setNoteKind={setNoteKind}
+            onImage={() => void pickImage()}
+            onLink={insertLink}
+            docId={docId}
           />
           <ZoomBar
             zoom={vp.zoom}

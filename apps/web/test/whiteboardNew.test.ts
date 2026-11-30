@@ -137,3 +137,37 @@ describe('highlighter, stickers, templates', () => {
     expect(host.querySelectorAll('.mind-node').length).toBe(3);
   });
 });
+
+describe('the illustrated toolbar', () => {
+  const tray = (label: string) => host.querySelector<HTMLButtonElement>(`.tray-tool[aria-label^="${label}"], .tray-tool[title^="${label}"]`)!;
+
+  it('picks tools from the tray, and a note can start as a heading', async () => {
+    await act(async () => tray('Note').click());
+    expect(tray('Note').classList.contains('active')).toBe(true);
+    await act(async () => host.querySelector<HTMLButtonElement>('.sub-toolbar [title="Heading 1"]')!.click());
+    await pointer(canvas(), 'pointerdown', 300, 300);
+    const note = els().find((e) => e.type === 'note') as Extract<SurfaceElement, { type: 'note' }>;
+    expect(note.blocks[0].type).toBe('h1');
+    await act(async () => tray('Pen').click());
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.pen-switch button')].find((b) => b.textContent?.includes('Highlighter'))!.click());
+    expect(tray('Highlighter').classList.contains('active')).toBe(true);
+  });
+
+  it('links a doc as a card, and a video link as an embed', async () => {
+    const other = useStore.getState().createDoc({ title: 'Roadmap' });
+    const openLink = () => act(async () => host.querySelector<HTMLButtonElement>('[title="Link a doc or a web page"]')!.click());
+    await openLink();
+    const docItem = [...document.querySelectorAll<HTMLButtonElement>('.link-picker .menu-item')].find((b) => b.textContent?.includes('Roadmap'))!;
+    await act(async () => docItem.click());
+    const notes = () => els().filter((e): e is Extract<SurfaceElement, { type: 'note' }> => e.type === 'note');
+    expect(notes()[0].blocks[0]).toMatchObject({ type: 'linked', docId: other });
+    await openLink();
+    const input = document.querySelector<HTMLInputElement>('.link-picker input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'youtu.be/dQw4w9WgXcQ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(notes()[1].blocks[0]).toMatchObject({ type: 'embed', embed: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  });
+});

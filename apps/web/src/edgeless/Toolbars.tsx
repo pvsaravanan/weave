@@ -12,6 +12,17 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  ChevronUp,
+  Globe,
+  Heading1,
+  Heading2,
+  Heading3,
+  List,
+  ListOrdered as ListOrderedIcon,
+  CheckSquare,
+  TextQuote,
+  Pilcrow,
+  Link2,
   Upload,
   Download,
   FileDown,
@@ -41,7 +52,6 @@ import {
   Circle,
   Copy,
   Diamond,
-  Eraser,
   Frame,
   Hand,
   Maximize,
@@ -54,7 +64,6 @@ import {
   SendToBack,
   Spline,
   Square,
-  StickyNote,
   Trash2,
   Triangle,
   Type,
@@ -67,7 +76,8 @@ import { FONT_LABELS, connectorCaps, connectorMode, textCss } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
-import { MenuButton, MenuItem } from '../components/ui';
+import { MenuButton, MenuDivider, MenuItem } from '../components/ui';
+import { EraserArt, MarkerArt, MindArt, NoteArt, PencilArt, ShapesArt, TemplatesArt } from './toolArt';
 import { useMemo, useState } from 'react';
 import { boundsOf } from '@weave/core/geometry';
 import { EMOJI_STICKERS, STICKERS, TEMPLATES, type Template } from './templates';
@@ -97,19 +107,6 @@ const SHAPES: { kind: ShapeKind; icon: React.ComponentType<{ size?: number | str
   { kind: 'triangle', icon: Triangle, label: 'Triangle' },
 ];
 
-const TOOLS: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>; label: string; key: string }[] = [
-  { tool: 'select', icon: MousePointer2, label: 'Select', key: 'V' },
-  { tool: 'hand', icon: Hand, label: 'Hand', key: 'H' },
-  { tool: 'note', icon: StickyNote, label: 'Note', key: 'N' },
-  { tool: 'text', icon: Type, label: 'Text', key: 'T' },
-  { tool: 'shape', icon: Shapes, label: 'Shape', key: 'S' },
-  { tool: 'brush', icon: PenLine, label: 'Pen', key: 'P' },
-  { tool: 'highlighter', icon: Highlighter, label: 'Highlighter', key: '⇧P' },
-  { tool: 'eraser', icon: Eraser, label: 'Eraser', key: 'E' },
-  { tool: 'connector', icon: Spline, label: 'Connector', key: 'C' },
-  { tool: 'frame', icon: Frame, label: 'Frame', key: 'F' },
-  { tool: 'mindmap', icon: Network, label: 'Mind map', key: 'M' },
-];
 
 export function MainToolbar({
   tool,
@@ -127,6 +124,11 @@ export function MainToolbar({
   onInsertTemplate,
   onInsertSticker,
   onImportMindmap,
+  noteKind,
+  setNoteKind,
+  onImage,
+  onLink,
+  docId,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -143,9 +145,34 @@ export function MainToolbar({
   onInsertTemplate: (t: Template) => void;
   onInsertSticker: (sticker: string) => void;
   onImportMindmap: () => void;
+  noteKind: NoteKind;
+  setNoteKind: (k: NoteKind) => void;
+  onImage: () => void;
+  onLink: (target: { docId: string } | { url: string }) => void;
+  docId: string;
 }) {
+  const penActive = tool === 'brush' || tool === 'highlighter';
   return (
     <div className="edgeless-ui main-toolbar-wrap">
+      {tool === 'note' && (
+        <div className="sub-toolbar" role="radiogroup" aria-label="New note starts as">
+          {NOTE_KINDS.map((k) => (
+            <button key={k.kind} role="radio" aria-checked={noteKind === k.kind} title={k.label} className={noteKind === k.kind ? 'active' : ''} onClick={() => setNoteKind(k.kind)}>
+              <k.icon size={18} />
+            </button>
+          ))}
+        </div>
+      )}
+      {penActive && (
+        <div className="sub-toolbar pen-switch" role="radiogroup" aria-label="Pen or highlighter">
+          <button role="radio" aria-checked={tool === 'brush'} className={`text${tool === 'brush' ? ' active' : ''}`} onClick={() => setTool('brush')}>
+            <PenLine size={15} /> Pen
+          </button>
+          <button role="radio" aria-checked={tool === 'highlighter'} className={`text${tool === 'highlighter' ? ' active' : ''}`} onClick={() => setTool('highlighter')}>
+            <Highlighter size={15} /> Highlighter
+          </button>
+        </div>
+      )}
       {tool === 'shape' && (
         <div className="sub-toolbar">
           {SHAPES.map((s) => (
@@ -212,31 +239,155 @@ export function MainToolbar({
           ))}
         </div>
       )}
-      <div className="main-toolbar">
-        {TOOLS.map((t) => {
-          const Icon = t.tool === 'shape' ? SHAPES.find((s) => s.kind === shapeKind)!.icon : t.icon;
-          return (
-            <button
-              key={t.tool}
-              title={`${t.label} (${t.key})`}
-              className={tool === t.tool ? 'active' : ''}
-              onClick={() => setTool(t.tool)}
-            >
-              <Icon size={20} />
+      <div className="main-toolbar tray-toolbar">
+        <div className="tb-quick">
+          {QUICK.map((q) => (
+            <button key={q.tool} title={`${q.label} (${q.key})`} aria-label={q.label} className={`quick-tool${tool === q.tool || (q.tool === 'select' && tool === 'hand') ? ' active' : ''}`} onClick={() => setTool(q.tool === 'select' && tool === 'select' ? 'hand' : q.tool)}>
+              {q.tool === 'select' && tool === 'hand' ? <Hand size={20} /> : <q.icon size={20} />}
+              {q.more && <ChevronUp size={10} className="quick-more" aria-hidden />}
             </button>
-          );
-        })}
-        <span className="sep" />
-        <TemplatesButton onTemplate={onInsertTemplate} onSticker={onInsertSticker} />
+          ))}
+          <LinkButton docId={docId} onLink={onLink} />
+        </div>
+        <span className="tb-divider" />
+        <div className="tb-tray">
+          <TrayTool label="Note (N)" active={tool === 'note'} onClick={() => setTool('note')}>
+            <NoteArt />
+          </TrayTool>
+          <TrayTool label={tool === 'highlighter' ? 'Highlighter (⇧P)' : 'Pen (P)'} active={penActive} onClick={() => setTool(penActive ? tool : 'brush')} wide>
+            <span className="art-pair">
+              <PencilArt color={brush.color} />
+              <MarkerArt color={marker.color} />
+            </span>
+          </TrayTool>
+          <TrayTool label="Eraser (E)" active={tool === 'eraser'} onClick={() => setTool('eraser')}>
+            <EraserArt />
+          </TrayTool>
+          <TrayTool label="Shapes (S)" active={tool === 'shape'} onClick={() => setTool('shape')}>
+            <ShapesArt />
+          </TrayTool>
+          <MenuButton title="Mind map, text and pictures" className={`tray-tool${tool === 'mindmap' || tool === 'text' ? ' active' : ''}`} button={<MindArt />} align="end">
+            {(close) => (
+              <div className="menu">
+                <MenuItem icon={Network} label="Mind map" hint="M" onClick={() => (setTool('mindmap'), close())} />
+                <MenuItem icon={Type} label="Text" hint="T" onClick={() => (setTool('text'), close())} />
+                <MenuItem icon={ImageIcon} label="Picture…" onClick={() => (close(), onImage())} />
+                <MenuDivider />
+                <MenuItem icon={Upload} label="Import mind map (.mm, OPML)…" onClick={() => (close(), onImportMindmap())} />
+              </div>
+            )}
+          </MenuButton>
+          <TemplatesButton onTemplate={onInsertTemplate} onSticker={onInsertSticker} className="tray-tool" button={<TemplatesArt />} />
+        </div>
       </div>
     </div>
+  );
+}
+
+/** A tool in the illustrated tray: lifts on hover and while in use. */
+function TrayTool({ label, active, onClick, children, wide }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <button type="button" className={`tray-tool${active ? ' active' : ''}${wide ? ' wide' : ''}`} title={label} aria-label={label} aria-pressed={active} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+const QUICK: { tool: Tool; icon: React.ComponentType<{ size?: number | string }>; label: string; key: string; more?: boolean }[] = [
+  { tool: 'select', icon: MousePointer2, label: 'Select · click again for Hand', key: 'V', more: true },
+  { tool: 'frame', icon: Frame, label: 'Frame', key: 'F', more: true },
+  { tool: 'connector', icon: Spline, label: 'Connector', key: 'C', more: true },
+];
+
+export type NoteKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bulleted' | 'numbered' | 'todo' | 'quote';
+const NOTE_KINDS: { kind: NoteKind; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
+  { kind: 'paragraph', label: 'Text', icon: Pilcrow },
+  { kind: 'h1', label: 'Heading 1', icon: Heading1 },
+  { kind: 'h2', label: 'Heading 2', icon: Heading2 },
+  { kind: 'h3', label: 'Heading 3', icon: Heading3 },
+  { kind: 'bulleted', label: 'Bulleted list', icon: List },
+  { kind: 'numbered', label: 'Numbered list', icon: ListOrderedIcon },
+  { kind: 'todo', label: 'To-do list', icon: CheckSquare },
+  { kind: 'quote', label: 'Quote', icon: TextQuote },
+];
+
+/** Link: search the workspace's docs, or paste a web address. */
+function LinkButton({ docId, onLink }: { docId: string; onLink: (target: { docId: string } | { url: string }) => void }) {
+  const docs = useStore((s) => s.docs);
+  const workspaceId = useStore((s) => s.docs[docId]?.workspaceId);
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(0);
+  const query = q.trim();
+  const url = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(query) && !/\s/.test(query) ? (/^https?:/i.test(query) ? query : `https://${query}`) : null;
+  const matches = Object.values(docs)
+    .filter((d) => d.workspaceId === workspaceId && !d.trashed && d.id !== docId && (!query || (d.title || 'Untitled').toLowerCase().includes(query.toLowerCase())))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 8);
+  const items: ({ kind: 'url'; url: string } | { kind: 'doc'; id: string; title: string })[] = [
+    ...(url ? [{ kind: 'url' as const, url }] : []),
+    ...matches.map((d) => ({ kind: 'doc' as const, id: d.id, title: d.title || 'Untitled' })),
+  ];
+  const pick = (i: number, close: () => void) => {
+    const it = items[i];
+    if (!it) return;
+    close();
+    setQ('');
+    onLink(it.kind === 'url' ? { url: it.url } : { docId: it.id });
+  };
+  return (
+    <MenuButton title="Link a doc or a web page" className="quick-tool" button={<Link2 size={20} />} align="start">
+      {(close) => (
+        <div className="menu link-picker" onPointerDown={(e) => e.stopPropagation()}>
+          <input
+            className="input sm"
+            autoFocus
+            placeholder="Search docs or paste a link"
+            aria-label="Search docs or paste a link"
+            value={q}
+            onChange={(e) => (setQ(e.target.value), setActive(0))}
+            onMouseDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (items.length) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                pick(active, close);
+              }
+            }}
+          />
+          <div className="picker-list">
+            {items.map((it, i) => (
+              <MenuItem
+                key={it.kind === 'url' ? 'url' : it.id}
+                icon={it.kind === 'url' ? Globe : FileText}
+                label={it.kind === 'url' ? `Link to ${it.url.replace(/^https?:\/\//, '')}` : it.title}
+                active={i === active}
+                onClick={() => pick(i, close)}
+              />
+            ))}
+            {!items.length && <div className="nav-empty">{query ? 'No docs match' : 'No other docs yet'}</div>}
+          </div>
+        </div>
+      )}
+    </MenuButton>
   );
 }
 
 const MARKER_COLORS = ['var(--c-yellow)', 'var(--c-green)', 'var(--c-pink)', 'var(--c-blue)', 'var(--c-orange)'];
 
 /** Templates and stickers: a searchable panel above the toolbar. */
-function TemplatesButton({ onTemplate, onSticker }: { onTemplate: (t: Template) => void; onSticker: (s: string) => void }) {
+function TemplatesButton({
+  onTemplate,
+  onSticker,
+  button,
+  className,
+}: {
+  onTemplate: (t: Template) => void;
+  onSticker: (s: string) => void;
+  button?: React.ReactNode;
+  className?: string;
+}) {
   const [tab, setTab] = useState<'templates' | 'stickers'>('templates');
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
@@ -244,7 +395,7 @@ function TemplatesButton({ onTemplate, onSticker }: { onTemplate: (t: Template) 
   const stickers = STICKERS.filter((s) => !query || s.name.toLowerCase().includes(query));
   const categories = [...new Set(templates.map((t) => t.category))];
   return (
-    <MenuButton title="Templates and stickers" button={<LayoutTemplate size={20} />} align="end">
+    <MenuButton title="Templates and stickers" className={className} button={button ?? <LayoutTemplate size={20} />} align="end">
       {(close) => (
         <div className="menu templates-panel" onPointerDown={(e) => e.stopPropagation()}>
           <div className="templates-head">
