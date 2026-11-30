@@ -6380,25 +6380,35 @@ html.is-grabbing * {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 6px 14px;
-  border-radius: 8px;
-  border: 2px solid var(--branch);
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--branch) 75%, transparent);
   background: var(--bg);
   color: var(--text);
+  font-weight: 500;
   line-height: 1.35;
+  letter-spacing: -0.005em;
   text-align: center;
+  white-space: nowrap;
   pointer-events: auto;
   cursor: var(--cursor-grab);
+  box-shadow: 0 1px 2px rgba(15, 15, 30, 0.06), 0 4px 12px -4px color-mix(in srgb, var(--branch) 35%, transparent);
+  transition: box-shadow 0.15s, transform 0.15s;
 }
-/* style 1: white boxes; the centre outlined in blue, each branch in its colour */
+.mind-node:hover {
+  box-shadow: 0 1px 2px rgba(15, 15, 30, 0.08), 0 8px 18px -6px color-mix(in srgb, var(--branch) 45%, transparent);
+}
+/* style 1: the centre stands out in the accent colour */
 .mind-node.depth-0 {
-  padding: 10px 22px;
-  border: 3px solid #5ea4ec;
-  border-radius: 10px;
-  font-weight: 500;
+  padding: 11px 22px;
+  border: 2px solid #5ea4ec;
+  border-radius: 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(15, 15, 30, 0.06), 0 10px 24px -8px rgba(94, 164, 236, 0.55);
 }
 .mind-text {
   outline: none;
+  max-width: 100%;
   white-space: pre-wrap;
   /* wrap between words; only a single over-long word breaks */
   word-break: normal;
@@ -7293,4 +7303,15 @@ input.frame-title.editing {
   .art-option svg {
     width: 72px;
   }
+}
+/* the soft shadow belongs to style 1 (and 4's topics); style 2 has no boxes, 3 its hard shadow */
+.mind-style-2 .mind-node,
+.mind-style-2 .mind-node:hover {
+  box-shadow: none;
+}
+.mind-style-4 .mind-node.depth-0 {
+  box-shadow: 0 2px 4px rgba(15, 15, 30, 0.06), 0 10px 22px -10px rgba(242, 207, 91, 0.8);
+}
+.mind-style-3 .mind-node:hover {
+  box-shadow: 5px 5px 0 #111;
 }

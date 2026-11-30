@@ -16,61 +16,50 @@ export const BRANCH_COLORS = [
 ];
 const colorOf = (n: LaidNode) => (n.branch < 0 ? 'var(--c-ink)' : BRANCH_COLORS[n.branch % BRANCH_COLORS.length]);
 
-/* ---------- measuring topics in their real font ---------- */
-
-/** Each style's box around the text: padding and border (px), and its font. */
-function boxStyle(style: number, depth: number) {
-  const root = depth === 0;
-  const fs = fontSizeAt(depth);
-  if (style === 2)
-    return { padX: 6, padY: 4, border: 0, fs: fs * (root ? 1.35 : 1.2), weight: 700, italic: true, family: "'Caveat Variable', 'Segoe Print', cursive" };
-  return {
-    padX: root ? 22 : 14,
-    padY: root ? 10 : 6,
-    border: style === 1 && root ? 3 : style === 4 && root ? 0 : 2,
-    fs,
-    weight: style === 3 ? 700 : root ? 500 : 400,
-    italic: false,
-    family: '',
-  };
-}
+/* ---------- measuring topics with the page's own text layout ---------- */
 
 const MAX_W = 240;
-let ctx: CanvasRenderingContext2D | null | undefined;
-function context(): CanvasRenderingContext2D | null {
-  if (ctx !== undefined) return ctx;
-  // jsdom (tests) has no canvas: fall back to the estimate there
-  if (typeof document === 'undefined' || /jsdom/i.test(navigator.userAgent)) return (ctx = null);
-  return (ctx = document.createElement('canvas').getContext('2d'));
+/** Measured sizes, by style, depth and text (cleared when fonts finish loading). */
+const sizes = new Map<string, { w: number; h: number }>();
+let probe: { box: HTMLDivElement; node: HTMLDivElement; text: HTMLDivElement } | null = null;
+
+/** A hidden topic, styled exactly like the real ones, to measure text with. */
+function probeFor(style: number) {
+  if (typeof document === 'undefined' || /jsdom/i.test(navigator.userAgent)) return null; // tests: no layout
+  if (!probe) {
+    const box = document.createElement('div');
+    const node = document.createElement('div');
+    const text = document.createElement('div');
+    text.className = 'mind-text';
+    node.appendChild(text);
+    box.appendChild(node);
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;';
+    probe = { box, node, text };
+  }
+  // inside the canvas, so it inherits the same fonts as the real topics
+  const host = document.querySelector('.edgeless-layer') ?? document.body;
+  if (probe.box.parentElement !== host) host.appendChild(probe.box);
+  probe.box.className = `el-mindmap mind-style-${style}`;
+  return probe;
 }
 
-/** A measurer for one style: the text's real width, wrapped at the topic's widest. */
+/** A measurer for one style: the browser lays the text out in a hidden topic and reports its size. */
 function measurerFor(style: number): MeasureNode {
-  const c = context();
-  if (!c) return nodeSize;
-  const sans = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif';
   return (text, depth) => {
-    const s = boxStyle(style, depth);
-    c.font = `${s.italic ? 'italic ' : ''}${s.weight} ${s.fs}px ${s.family || sans}`;
-    const maxInner = MAX_W - s.padX * 2 - s.border * 2;
-    let widest = 0;
-    let lines = 0;
-    for (const para of (text || ' ').split('\n')) {
-      let line = '';
-      for (const word of para.split(/(\s+)/)) {
-        const next = line + word;
-        if (line && c.measureText(next).width > maxInner) {
-          widest = Math.max(widest, c.measureText(line).width);
-          lines++;
-          line = word.trimStart();
-        } else line = next;
-      }
-      widest = Math.max(widest, c.measureText(line).width);
-      lines++;
-    }
-    const inner = Math.min(maxInner, Math.max(s.fs * 1.5, widest));
-    // a little room so the browser's own text measure never wraps a word the canvas fitted
-    return { w: Math.ceil(inner + s.padX * 2 + s.border * 2 + 4), h: Math.ceil(lines * s.fs * 1.35 + s.padY * 2 + s.border * 2) };
+    const key = `${style}|${depth}|${text}`;
+    const hit = sizes.get(key);
+    if (hit) return hit;
+    const p = probeFor(style);
+    if (!p) return nodeSize(text, depth);
+    p.node.className = `mind-node depth-${Math.min(depth, 2)}`;
+    p.node.style.cssText = `position:static;display:inline-flex;width:max-content;max-width:${MAX_W}px;font-size:${fontSizeAt(depth)}px;`;
+    p.text.textContent = text || ' ';
+    // layout size (offset*), not the on-screen one: the canvas layer is zoomed
+    // a pixel of room so rounding never wraps a word that just fitted
+    const size = { w: p.node.offsetWidth + 1, h: p.node.offsetHeight };
+    sizes.set(key, size);
+    return size;
   };
 }
 
@@ -79,6 +68,7 @@ let fontsVersion = 0;
 const fontListeners = new Set<() => void>();
 if (typeof document !== 'undefined' && document.fonts) {
   const bump = () => {
+    sizes.clear();
     fontsVersion++;
     fontListeners.forEach((f) => f());
   };
