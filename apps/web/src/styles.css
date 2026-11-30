@@ -6530,3 +6530,35 @@ html.is-grabbing * {
 .sticker-option.emoji {
   font-size: 26px;
 }
+
+/* ---------- whiteboard: quick-connect ---------- */
+.quick-connect {
+  position: absolute;
+  z-index: 21;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: var(--bg);
+  color: var(--accent);
+  opacity: 0.55;
+  transition: opacity 0.12s, transform 0.12s;
+}
+.quick-connect:hover {
+  opacity: 1;
+  transform: scale(1.12);
+  background: var(--accent);
+  color: #fff;
+}
+.quick-connect.top svg {
+  transform: rotate(-90deg);
+}
+.quick-connect.bottom svg {
+  transform: rotate(90deg);
+}
+.quick-connect.left svg {
+  transform: rotate(180deg);
+}

@@ -123,4 +123,23 @@ describe('whiteboard editing', () => {
     expect(get('a').rotate).toBe(90);
     expect((elDom('a') as HTMLElement).style.transform).toBe('rotate(90deg)');
   });
+
+  it('quick-connect adds a matching shape in that direction, joined by an elbowed arrow', async () => {
+    await pointer(elDom('a'), 'pointerdown', 10, 10);
+    await pointer(window, 'pointerup', 10, 10);
+    await act(async () => host.querySelector<HTMLButtonElement>('.quick-connect.bottom')!.click());
+    const added = els()[3];
+    const link = els()[4];
+    expect(added).toMatchObject({ type: 'shape', x: 0, y: 190, w: 100, h: 100, text: '' });
+    expect(link).toMatchObject({ type: 'connector', mode: 'elbow', source: { id: 'a' }, target: { id: added.id } });
+  });
+
+  it('F wraps the selection in a frame underneath it', async () => {
+    await pointer(elDom('a'), 'pointerdown', 10, 10);
+    await pointer(window, 'pointerup', 10, 10);
+    await pointer(elDom('b'), 'pointerdown', 410, 10, { shiftKey: true });
+    await pointer(window, 'pointerup', 410, 10);
+    await key('f');
+    expect(els()[0]).toMatchObject({ type: 'frame', x: -40, y: -40, w: 580, h: 180 });
+  });
 });

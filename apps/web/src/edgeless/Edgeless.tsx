@@ -11,6 +11,7 @@ import type {
   GroupElement,
   MindNode,
   MindmapElement,
+  NoteElement,
   ConnectorMode,
 } from '@weave/model/types';
 import { useStore, newNote, newBlock, historyBoundary, beginGesture, endGesture } from '@weave/store/store';
@@ -42,6 +43,7 @@ import type { DbAttachment } from '@weave/model/types';
 import { PromptDialog, toast } from '../components/ui';
 import { filesToBlocks, normalizeUrl, titleFromUrl } from '../editor/ResourceBlocks';
 import { CanvasZoom } from '../editor/canvasZoom';
+import { ArrowRight } from 'lucide-react';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 6;
@@ -109,6 +111,9 @@ export function cloneElements(els: SurfaceElement[], offset: number): SurfaceEle
 function reId(n: MindNode): MindNode {
   return { ...n, id: uid(), children: n.children.map(reId) };
 }
+
+/** Elements that get quick-connect arrows when selected on their own. */
+const QUICK_TYPES = new Set<SurfaceElement['type']>(['shape', 'note', 'text', 'image', 'sticker']);
 
 /** Rotation applies to these (notes, frames, connectors, groups and mind maps stay upright). */
 export const ROTATABLE = new Set<SurfaceElement['type']>(['shape', 'text', 'image', 'brush', 'sticker']);
@@ -878,6 +883,12 @@ export function Edgeless({ docId }: { docId: string }) {
         const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame', m: 'mindmap' };
         let next = map[e.key.toLowerCase()];
         if (next === 'brush' && e.shiftKey) next = 'highlighter';
+        // F with something selected wraps it in a frame
+        if (next === 'frame' && sel.length && !e.shiftKey) {
+          e.preventDefault();
+          wrapInFrame(sel);
+          return;
+        }
         // pressing C again while drawing connectors switches the kind of line
         if (next === 'connector' && toolRef.current === 'connector') {
           const order: ConnectorMode[] = ['curve', 'elbow', 'straight'];
@@ -1008,6 +1019,68 @@ export function Edgeless({ docId }: { docId: string }) {
     if (!blocks.length) return;
     historyBoundary(docId);
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
+  };
+
+  /* ---------- fast creation ---------- */
+
+  /** Quick-connect: a matching element next to `id` (in a direction), joined by a connector. */
+  const quickConnect = (id: string, dir: 'top' | 'right' | 'bottom' | 'left') => {
+    const src = byIdRef.current.get(id);
+    if (!src || isLocked(src)) return;
+    const gap = 90;
+    const b = boundsFor(src, byIdRef.current);
+    let el: SurfaceElement;
+    if (src.type === 'note') {
+      el = newNote([newBlock()], { x: 0, y: 0, w: src.w, h: 60, inPage: false, background: src.background, shadow: src.shadow, border: src.border, radius: src.radius } as Partial<NoteElement>);
+    } else if (src.type === 'text') {
+      el = { ...src, id: uid(), text: '', rotate: undefined, groupId: undefined, locked: undefined };
+    } else if (src.type === 'shape') {
+      el = { ...src, id: uid(), text: '', rotate: undefined, groupId: undefined, locked: undefined };
+    } else {
+      // images, stickers…: continue with a plain box
+      el = { id: uid(), type: 'shape', shape: 'rounded', x: 0, y: 0, w: 160, h: 100, fill: 'var(--f-blue)', stroke: 'var(--c-blue)', strokeWidth: 2, text: '', textColor: 'var(--c-ink)', fontSize: 18 };
+    }
+    const w = el.w;
+    const h = el.type === 'note' ? b.h : el.h;
+    el.x = dir === 'right' ? b.x + b.w + gap : dir === 'left' ? b.x - gap - w : b.x + b.w / 2 - w / 2;
+    el.y = dir === 'bottom' ? b.y + b.h + gap : dir === 'top' ? b.y - gap - h : b.y + b.h / 2 - h / 2;
+    const link: ConnectorElement = {
+      id: uid(),
+      type: 'connector',
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+      source: { id, x: 0, y: 0 },
+      target: { id: el.id, x: 0, y: 0 },
+      stroke: 'var(--c-ink)',
+      strokeWidth: 2,
+      curved: false,
+      arrow: true,
+      mode: 'elbow',
+      endStyle: 'arrow',
+    };
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => void d.elements.push(el, link));
+    setSelection([el.id]);
+    if (el.type === 'shape' || el.type === 'text') setEditing(el.id);
+    if (el.type === 'note') {
+      setEditing(el.id);
+      focusBlock(el.blocks[0].id, 'start');
+    }
+  };
+
+  /** F with a selection: a frame around it (with a margin), placed underneath. */
+  const wrapInFrame = (ids: string[]) => {
+    const els = ids.map((id) => byIdRef.current.get(id)).filter((x): x is SurfaceElement => !!x);
+    const b = boundsOf(els.map((x) => boundsFor(x, byIdRef.current)));
+    if (!b) return;
+    const pad = 40;
+    const count = elementsRef.current.filter((x) => x.type === 'frame').length;
+    const f: FrameElement = { id: uid(), type: 'frame', x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2, title: `Frame ${count + 1}`, background: 'var(--frame-bg)' };
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => void d.elements.unshift(f));
+    setSelection([f.id]);
   };
 
   /* ---------- mind maps ---------- */
@@ -1367,6 +1440,40 @@ export function Edgeless({ docId }: { docId: string }) {
           </div>
         );
       })()}
+      {presenting === null &&
+        !editing &&
+        !mindEditing &&
+        tool === 'select' &&
+        drag.current === null &&
+        selected.length === 1 &&
+        QUICK_TYPES.has(selected[0].type) &&
+        !isLocked(selected[0]) &&
+        selBounds &&
+        (['top', 'right', 'bottom', 'left'] as const).map((dir) => {
+          const r = screen(selBounds);
+          const off = 22;
+          const pos =
+            dir === 'top'
+              ? { left: r.left + r.width / 2, top: r.top - off - (ROTATABLE.has(selected[0].type) ? 26 : 0) }
+              : dir === 'bottom'
+                ? { left: r.left + r.width / 2, top: r.top + r.height + off }
+                : dir === 'left'
+                  ? { left: r.left - off, top: r.top + r.height / 2 }
+                  : { left: r.left + r.width + off, top: r.top + r.height / 2 };
+          return (
+            <button
+              key={dir}
+              className={`quick-connect ${dir}`}
+              style={pos}
+              title="Add a connected one"
+              aria-label={`Add a connected one ${dir === 'top' ? 'above' : dir === 'bottom' ? 'below' : `to the ${dir}`}`}
+              onPointerDown={(e) => (e.stopPropagation(), e.preventDefault())}
+              onClick={() => quickConnect(selected[0].id, dir)}
+            >
+              <ArrowRight size={13} />
+            </button>
+          );
+        })}
       {presenting === null &&
         elements
           .filter((g): g is GroupElement => g.type === 'group' && (selection.includes(g.id) || insideGroup === g.id))
