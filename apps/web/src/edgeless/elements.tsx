@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   BrushElement,
+  CanvasFont,
+  TextAlign,
   ConnectorCap,
   ConnectorElement,
   ConnectorMode,
@@ -15,7 +17,7 @@ import type {
 import { elementOps } from '@weave/store/ops';
 import { NoteEditor } from '../editor/NoteEditor';
 import { rectEdgePoint, smoothPath, type Rect } from '@weave/core/geometry';
-import { elbowRoute, polylineMidpoint } from '@weave/core/canvas';
+import { elbowRoute, polylineMidpoint, roughOutline, shapePoints } from '@weave/core/canvas';
 import { safeUrl } from '@weave/core/html';
 import { useFileUrl } from '../components/useFileUrl';
 
@@ -25,6 +27,26 @@ export interface ElProps<T extends SurfaceElement> {
   editing: boolean;
   pageIndex?: number;
   onDoneEditing: () => void;
+}
+
+/** System font stacks for canvas text (nothing is downloaded). */
+const FONT_STACKS: Record<CanvasFont, string> = {
+  sans: 'var(--font-sans)',
+  serif: "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif",
+  mono: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace",
+  hand: "'Bradley Hand', 'Segoe Print', 'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', cursive",
+  rounded: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', 'Varela Round', var(--font-sans)",
+};
+export const FONT_LABELS: Record<CanvasFont, string> = { sans: 'Sans', serif: 'Serif', mono: 'Mono', hand: 'Hand-drawn', rounded: 'Rounded' };
+
+/** CSS for a text style (font, weight, italic, alignment). */
+export function textCss(s: { font?: CanvasFont; italic?: boolean; weight?: number; align?: TextAlign; bold?: boolean }): React.CSSProperties {
+  return {
+    fontFamily: FONT_STACKS[s.font ?? 'sans'] ?? FONT_STACKS.sans,
+    fontStyle: s.italic ? 'italic' : undefined,
+    fontWeight: s.weight ?? (s.bold ? 700 : 400),
+    textAlign: s.align,
+  };
 }
 
 /** CSS for an element turned about its centre (nothing when it isn't). */
@@ -296,18 +318,28 @@ function useEditableText(
   };
 }
 
+/** A hand-drawn outline for a shape (the same wobble every time for the same shape). */
+function sketchPath(el: ShapeElement): string {
+  const pts = shapePoints(el.shape === 'rounded' ? 'rect' : el.shape, el.w, el.h, el.strokeWidth / 2 + 1);
+  return roughOutline(pts, el.id, Math.min(2.2, Math.max(0.8, Math.min(el.w, el.h) / 60)));
+}
+
 export const ShapeView = memo(function ShapeView({ docId, el, editing, onDoneEditing }: ElProps<ShapeElement>) {
   const textRef = useRef<HTMLDivElement>(null);
   const handlers = useEditableText(textRef, el.text, editing, onDoneEditing);
+  const dash = dashArray(el.strokeStyle, el.strokeWidth);
   return (
-    <div className="el el-shape" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, ...turn(el.rotate) }}>
-      <svg width={el.w} height={el.h} fill={el.fill} stroke={el.stroke} strokeWidth={el.strokeWidth}>
+    <div className={`el el-shape${el.shadow ? ' shadow' : ''}`} data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, ...turn(el.rotate) }}>
+      <svg width={el.w} height={el.h} fill={el.fill} stroke={el.sketch ? 'none' : el.stroke} strokeWidth={el.strokeWidth} strokeDasharray={el.sketch ? undefined : dash}>
         {shapePath(el.shape, el.w, el.h, el.strokeWidth)}
+        {el.sketch && el.strokeWidth > 0 && (
+          <path d={sketchPath(el)} fill="none" stroke={el.stroke} strokeWidth={Math.max(1, el.strokeWidth * 0.8)} strokeLinecap="round" strokeDasharray={dash} />
+        )}
       </svg>
       <div
         ref={textRef}
-        className="shape-text"
-        style={{ color: el.textColor, fontSize: el.fontSize, pointerEvents: editing ? 'auto' : 'none' }}
+        className={`shape-text${el.align && el.align !== 'center' ? ` align-${el.align}` : ''}`}
+        style={{ color: el.textColor, fontSize: el.fontSize, pointerEvents: editing ? 'auto' : 'none', ...textCss({ ...el, align: el.align ?? 'center' }) }}
         contentEditable={editing}
         suppressContentEditableWarning
         onInput={(e) => elementOps(docId).patch(el.id, { text: (e.currentTarget as HTMLElement).innerText })}
@@ -333,7 +365,7 @@ export const TextView = memo(function TextView({ docId, el, editing, onDoneEditi
       className={`el el-text${editing ? ' editing' : ''}`}
       data-el-id={el.id}
       data-placeholder="Type something"
-      style={{ left: el.x, top: el.y, color: el.color, fontSize: el.fontSize, fontWeight: el.bold ? 700 : 400, ...turn(el.rotate) }}
+      style={{ left: el.x, top: el.y, color: el.color, fontSize: el.fontSize, ...textCss(el), ...turn(el.rotate) }}
       contentEditable={editing}
       suppressContentEditableWarning
       onInput={(e) => elementOps(docId).patch(el.id, { text: (e.currentTarget as HTMLElement).innerText })}

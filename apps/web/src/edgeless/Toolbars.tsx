@@ -12,6 +12,12 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Italic,
+  PenTool,
+  SquareDashedBottom,
   ArrowLeftRight,
   CornerDownRight,
   MoveUpRight,
@@ -40,13 +46,12 @@ import {
   Trash2,
   Triangle,
   Type,
-  Bold,
   FileText,
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import { CONNECTOR_CAPS, type ConnectorCap, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
-import { connectorCaps, connectorMode } from './elements';
+import { CANVAS_FONTS, CONNECTOR_CAPS, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
+import { FONT_LABELS, connectorCaps, connectorMode, textCss } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
@@ -205,7 +210,24 @@ function Swatches({ colors, value, onPick }: { colors: string[]; value?: string;
   );
 }
 
-function ColorButton({ label, value, colors, onPick, ring }: { label: string; value?: string; colors: string[]; onPick: (c: string) => void; ring?: boolean }) {
+/** A colour as a hex value for the colour input (theme colours are read from the page). */
+function toHex(c: string | undefined): string {
+  if (!c) return '#000000';
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const probe = document.createElement('span');
+  probe.style.color = c;
+  document.body.appendChild(probe);
+  const rgb = getComputedStyle(probe).color.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+  probe.remove();
+  return `#${rgb
+    .slice(0, 3)
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+export function ColorButton({ label, value, colors, onPick, ring }: { label: string; value?: string; colors: string[]; onPick: (c: string) => void; ring?: boolean }) {
+  const recent = useStore((s) => s.settings.customColors ?? []);
+  const remember = (c: string) => useStore.getState().setSettings({ customColors: [c, ...recent.filter((x) => x !== c)].slice(0, 8) });
   return (
     <MenuButton
       title={label}
@@ -213,7 +235,7 @@ function ColorButton({ label, value, colors, onPick, ring }: { label: string; va
       button={<span className={`swatch${ring ? ' ring' : ''}${value === 'transparent' ? ' none' : ''}`} style={ring ? { borderColor: value } : { background: value }} />}
     >
       {(close) => (
-        <div className="menu">
+        <div className="menu color-menu">
           <div className="menu-title">{label}</div>
           <Swatches
             colors={colors}
@@ -223,9 +245,87 @@ function ColorButton({ label, value, colors, onPick, ring }: { label: string; va
               close();
             }}
           />
+          <div className="menu-title">Custom</div>
+          <div className="custom-colors">
+            <label className="custom-color-pick" title="Pick any colour">
+              <input
+                type="color"
+                defaultValue={toHex(value)}
+                aria-label={`${label}: custom colour`}
+                onChange={(e) => onPick(e.target.value)}
+                onBlur={(e) => remember(e.target.value)}
+              />
+              <span>＋</span>
+            </label>
+            {recent.map((c) => (
+              <button key={c} className={value === c ? 'active' : ''} title={c} onClick={() => (onPick(c), remember(c), close())}>
+                <span className="swatch" style={{ background: c }} />
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </MenuButton>
+  );
+}
+
+const WEIGHTS: [number, string][] = [
+  [300, 'Light'],
+  [400, 'Regular'],
+  [500, 'Medium'],
+  [600, 'Semibold'],
+  [700, 'Bold'],
+  [800, 'Heavy'],
+];
+const ALIGNS: { a: TextAlign; icon: React.ComponentType<{ size?: number | string }>; label: string }[] = [
+  { a: 'left', icon: AlignLeft, label: 'Left' },
+  { a: 'center', icon: AlignCenter, label: 'Centre' },
+  { a: 'right', icon: AlignRight, label: 'Right' },
+];
+
+/** Font, weight, italic and alignment (shared by text and the text in shapes). */
+function TextStyleControls({ el, patchAll, defaultAlign }: { el: ShapeElement | TextElement; patchAll: (p: Record<string, unknown>) => void; defaultAlign: TextAlign }) {
+  const font = el.font ?? 'sans';
+  const weight = el.weight ?? ((el as { bold?: boolean }).bold ? 700 : 400);
+  const align = el.align ?? defaultAlign;
+  return (
+    <>
+      <MenuButton title="Font" className="tb-btn text" button={<span className="font-label">{FONT_LABELS[font]}</span>}>
+        {(close) => (
+          <div className="menu">
+            {CANVAS_FONTS.map((f) => (
+              <MenuItem key={f} label={<span style={textCss({ font: f })}>{FONT_LABELS[f]}</span>} checked={font === f} onClick={() => (patchAll({ font: f === 'sans' ? undefined : f }), close())} />
+            ))}
+          </div>
+        )}
+      </MenuButton>
+      <MenuButton title="Weight" className="tb-btn text" button={<span style={{ fontWeight: weight }}>{WEIGHTS.find((w) => w[0] === weight)?.[1] ?? weight}</span>}>
+        {(close) => (
+          <div className="menu">
+            {WEIGHTS.map(([w, name]) => (
+              <MenuItem key={w} label={<span style={{ fontWeight: w }}>{name}</span>} checked={weight === w} onClick={() => (patchAll({ weight: w === 400 ? undefined : w, bold: undefined }), close())} />
+            ))}
+          </div>
+        )}
+      </MenuButton>
+      <button className={`tb-btn${el.italic ? ' active' : ''}`} title="Italic" aria-pressed={!!el.italic} onClick={() => patchAll({ italic: el.italic ? undefined : true })}>
+        <Italic size={16} />
+      </button>
+      <div className="tb-segmented" role="radiogroup" aria-label="Alignment">
+        {ALIGNS.map((x) => (
+          <button
+            key={x.a}
+            role="radio"
+            aria-checked={align === x.a}
+            className={`tb-btn${align === x.a ? ' active' : ''}`}
+            title={x.label}
+            onClick={() => patchAll({ align: x.a === defaultAlign ? undefined : x.a })}
+          >
+            <x.icon size={15} />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -478,14 +578,47 @@ export function ElementToolbar({
           </MenuButton>
           <ColorButton label="Fill" value={(first as ShapeElement).fill} colors={FILLS} onPick={(c) => patchAll({ fill: c })} />
           <ColorButton label="Border" ring value={(first as ShapeElement).stroke} colors={['transparent', ...INK]} onPick={(c) => patchAll({ stroke: c })} />
-          <ColorButton label="Text color" value={(first as ShapeElement).textColor} colors={INK} onPick={(c) => patchAll({ textColor: c })} />
-          <select className="tb-select" value={(first as ShapeElement).strokeWidth} onChange={(e) => patchAll({ strokeWidth: Number(e.target.value) })} title="Border width">
-            {[0, 1, 2, 4, 6, 10].map((w) => (
-              <option key={w} value={w}>
-                {w}px
-              </option>
-            ))}
-          </select>
+          <LineStyleButton
+            value={(first as ShapeElement).strokeStyle}
+            width={(first as ShapeElement).strokeWidth}
+            widths={[0, 1, 2, 4, 6, 10]}
+            onStyle={(s) => patchAll({ strokeStyle: s })}
+            onWidth={(w) => patchAll({ strokeWidth: w })}
+          />
+          <button
+            className={`tb-btn${(first as ShapeElement).sketch ? ' active' : ''}`}
+            title="Hand-drawn"
+            aria-pressed={!!(first as ShapeElement).sketch}
+            onClick={() => patchAll({ sketch: (first as ShapeElement).sketch ? undefined : true })}
+          >
+            <PenTool size={16} />
+          </button>
+          <button
+            className={`tb-btn${(first as ShapeElement).shadow ? ' active' : ''}`}
+            title="Shadow"
+            aria-pressed={!!(first as ShapeElement).shadow}
+            onClick={() => patchAll({ shadow: (first as ShapeElement).shadow ? undefined : true })}
+          >
+            <SquareDashedBottom size={16} />
+          </button>
+          <MenuButton title="Text" className="tb-btn" button={<Type size={16} />}>
+            {() => (
+              <div className="menu text-style-menu">
+                <div className="menu-title">Text</div>
+                <div className="text-style-row">
+                  <ColorButton label="Text color" value={(first as ShapeElement).textColor} colors={INK} onPick={(c) => patchAll({ textColor: c })} />
+                  <select className="tb-select" value={(first as ShapeElement).fontSize} onChange={(e) => patchAll({ fontSize: Number(e.target.value) })} title="Font size">
+                    {[12, 14, 18, 24, 32, 48].map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <TextStyleControls el={first as ShapeElement} patchAll={patchAll} defaultAlign="center" />
+                </div>
+              </div>
+            )}
+          </MenuButton>
         </>
       )}
       {only === 'text' && (
@@ -498,9 +631,7 @@ export function ElementToolbar({
               </option>
             ))}
           </select>
-          <button className="tb-btn" title="Bold" onClick={() => patchAll({ bold: !(first as { bold?: boolean }).bold })}>
-            <Bold size={16} />
-          </button>
+          <TextStyleControls el={first as TextElement} patchAll={patchAll} defaultAlign="left" />
         </>
       )}
       {only === 'brush' && (
