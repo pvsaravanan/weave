@@ -10,6 +10,10 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   LayoutGrid,
+  Group as GroupIcon,
+  Ungroup,
+  Lock,
+  Unlock,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
@@ -39,7 +43,7 @@ import {
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import type { ConnectorElement, FrameElement, ShapeElement, ShapeKind, SurfaceElement } from '@weave/model/types';
+import type { ConnectorElement, FrameElement, GroupElement, ShapeElement, ShapeKind, SurfaceElement } from '@weave/model/types';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
@@ -240,7 +244,12 @@ export function ElementToolbar({
   onDelete,
   onDuplicate,
   onRename,
+  onRenameGroup,
   onArrange,
+  locked,
+  onLock,
+  onGroup,
+  onUngroup,
 }: {
   docId: string;
   selected: SurfaceElement[];
@@ -248,7 +257,12 @@ export function ElementToolbar({
   onDelete: () => void;
   onDuplicate: () => void;
   onRename: (f: FrameElement) => void;
+  onRenameGroup: (g: GroupElement) => void;
   onArrange: (how: Alignment | 'distribute-x' | 'distribute-y' | 'tidy') => void;
+  locked: boolean;
+  onLock: (locked: boolean) => void;
+  onGroup: () => void;
+  onUngroup: () => void;
 }) {
   const movable = selected.filter((s) => s.type !== 'connector' && !s.locked);
   const ops = elementOps(docId);
@@ -264,8 +278,35 @@ export function ElementToolbar({
   const top = anchor.top - 52 < 8 ? anchor.top + anchor.height + 12 : anchor.top - 52;
   const left = Math.max(8, anchor.left + anchor.width / 2);
 
+  if (locked)
+    return (
+      <div className="edgeless-ui element-toolbar" style={{ top, left }} onPointerDown={(e) => e.stopPropagation()}>
+        <button className="tb-btn text" title="Unlock" onClick={() => onLock(false)}>
+          <Unlock size={16} /> Unlock
+        </button>
+        <button className="tb-btn" title="Duplicate (⌘D)" onClick={onDuplicate}>
+          <Copy size={16} />
+        </button>
+      </div>
+    );
+
   return (
     <div className="edgeless-ui element-toolbar" style={{ top, left }} onPointerDown={(e) => e.stopPropagation()}>
+      {only === 'group' && (
+        <>
+          <button className="tb-btn" title="Rename group" onClick={() => onRenameGroup(first as GroupElement)}>
+            <Pencil size={16} />
+          </button>
+          <button className="tb-btn text" title="Ungroup (⌘⇧G)" onClick={onUngroup}>
+            <Ungroup size={16} /> Ungroup
+          </button>
+        </>
+      )}
+      {selected.length > 1 && (
+        <button className="tb-btn" title="Group (⌘G)" aria-label="Group" onClick={onGroup}>
+          <GroupIcon size={16} />
+        </button>
+      )}
       {only === 'shape' && (
         <>
           <MenuButton title="Shape" className="tb-btn" button={<Shapes size={16} />}>
@@ -407,8 +448,11 @@ export function ElementToolbar({
           </div>
         )}
       </MenuButton>
-      <button className="tb-btn" title="Duplicate (⌘D)" onClick={onDuplicate}>
+      <button className="tb-btn" title="Duplicate (⌘D · ⌥-drag)" onClick={onDuplicate}>
         <Copy size={16} />
+      </button>
+      <button className="tb-btn" title="Lock" aria-label="Lock" onClick={() => onLock(true)}>
+        <Lock size={16} />
       </button>
       <button className="tb-btn danger" title="Delete" onClick={onDelete}>
         <Trash2 size={16} />

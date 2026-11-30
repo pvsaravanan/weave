@@ -23,6 +23,9 @@ export interface ElProps<T extends SurfaceElement> {
   onDoneEditing: () => void;
 }
 
+/** CSS for an element turned about its centre (nothing when it isn't). */
+export const turn = (deg?: number): React.CSSProperties => (deg ? { transform: `rotate(${deg}deg)`, transformOrigin: 'center' } : {});
+
 /* ---------- connector geometry ---------- */
 
 export function connectorPoints(c: ConnectorElement, byId: Map<string, SurfaceElement>) {
@@ -152,7 +155,7 @@ export const ShapeView = memo(function ShapeView({ docId, el, editing, onDoneEdi
   const textRef = useRef<HTMLDivElement>(null);
   const handlers = useEditableText(textRef, el.text, editing, onDoneEditing);
   return (
-    <div className="el el-shape" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h }}>
+    <div className="el el-shape" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, ...turn(el.rotate) }}>
       <svg width={el.w} height={el.h} fill={el.fill} stroke={el.stroke} strokeWidth={el.strokeWidth}>
         {shapePath(el.shape, el.w, el.h, el.strokeWidth)}
       </svg>
@@ -185,7 +188,7 @@ export const TextView = memo(function TextView({ docId, el, editing, onDoneEditi
       className={`el el-text${editing ? ' editing' : ''}`}
       data-el-id={el.id}
       data-placeholder="Type something"
-      style={{ left: el.x, top: el.y, color: el.color, fontSize: el.fontSize, fontWeight: el.bold ? 700 : 400 }}
+      style={{ left: el.x, top: el.y, color: el.color, fontSize: el.fontSize, fontWeight: el.bold ? 700 : 400, ...turn(el.rotate) }}
       contentEditable={editing}
       suppressContentEditableWarning
       onInput={(e) => elementOps(docId).patch(el.id, { text: (e.currentTarget as HTMLElement).innerText })}
@@ -199,7 +202,7 @@ export const BrushView = memo(function BrushView({ el }: ElProps<BrushElement>) 
   return (
     <svg
       className="el el-brush"
-      style={{ left: el.x, top: el.y, width: Math.max(1, el.w), height: Math.max(1, el.h), overflow: 'visible' }}
+      style={{ left: el.x, top: el.y, width: Math.max(1, el.w), height: Math.max(1, el.h), overflow: 'visible', ...turn(el.rotate) }}
     >
       <path d={d} className="hit" data-el-id={el.id} strokeWidth={Math.max(12, el.width + 8)} />
       <path d={d} fill="none" stroke={el.color} strokeWidth={el.width} strokeLinecap="round" strokeLinejoin="round" />
@@ -222,7 +225,7 @@ export const ImageView = memo(function ImageView({ el }: ElProps<ImageElement>) 
   const stored = useFileUrl(el.file?.id);
   const src = el.file ? stored : safeUrl(el.src, 'image');
   return (
-    <div className="el el-image" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h }}>
+    <div className="el el-image" data-el-id={el.id} style={{ left: el.x, top: el.y, width: el.w, height: el.h, ...turn(el.rotate) }}>
       {src && <img src={src} alt="" draggable={false} />}
     </div>
   );

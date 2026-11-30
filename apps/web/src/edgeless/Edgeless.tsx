@@ -8,6 +8,8 @@ import type {
   SurfaceElement,
   TextElement,
   Viewport,
+  GroupElement,
+  MindNode,
 } from '@weave/model/types';
 import { useStore, newNote, newBlock, historyBoundary, beginGesture, endGesture } from '@weave/store/store';
 import { elementOps } from '@weave/store/ops';
@@ -26,7 +28,7 @@ import {
   connectorPoints,
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
-import { alignRects, arrangeGrid, distributeRects, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
+import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
 import { MainToolbar, ElementToolbar, ZoomBar, type Tool } from './Toolbars';
 import { focusBlock } from '../editor/caret';
 import { putFile, fileUrl } from '@weave/store/files';
@@ -48,7 +50,8 @@ type Drag =
   | { kind: 'create'; id: string; start: [number, number]; elType: 'shape' | 'frame' }
   | { kind: 'brush'; id: string; pts: [number, number][] }
   | { kind: 'connector'; id: string; sourceId?: string }
-  | { kind: 'erase'; ids: Set<string> };
+  | { kind: 'erase'; ids: Set<string> }
+  | { kind: 'rotate'; id: string; center: [number, number]; startAngle: number; startRotate: number };
 
 /** clipboard type holding copied canvas elements as JSON */
 export const ELEMENTS_MIME = 'application/x-weave-elements';
@@ -75,13 +78,17 @@ export function readCopiedElements(data: DataTransfer | null | undefined): Surfa
   }
 }
 
-function cloneElements(els: SurfaceElement[], offset: number): SurfaceElement[] {
+export function cloneElements(els: SurfaceElement[], offset: number): SurfaceElement[] {
   const map = new Map(els.map((e) => [e.id, uid()]));
   return els.map((e) => {
     const c = JSON.parse(JSON.stringify(e)) as SurfaceElement;
     c.id = map.get(e.id)!;
     c.x += offset;
     c.y += offset;
+    // a copy stays in the copied group, or leaves a group that wasn't copied
+    if (c.groupId) c.groupId = map.get(c.groupId);
+    if (!c.groupId) delete c.groupId;
+    if (c.type === 'mindmap') c.root = reId(c.root);
     if (c.type === 'note') c.blocks = c.blocks.map(copyBlock);
     if (c.type === 'connector') {
       c.source = c.source.id && map.has(c.source.id) ? { ...c.source, id: map.get(c.source.id) } : { x: c.source.x + offset, y: c.source.y + offset };
@@ -90,6 +97,14 @@ function cloneElements(els: SurfaceElement[], offset: number): SurfaceElement[] 
     return c;
   });
 }
+
+/** A mind map tree with new node ids (for copies). */
+function reId(n: MindNode): MindNode {
+  return { ...n, id: uid(), children: n.children.map(reId) };
+}
+
+/** Rotation applies to these (notes, frames, connectors, groups and mind maps stay upright). */
+export const ROTATABLE = new Set<SurfaceElement['type']>(['shape', 'text', 'image', 'brush', 'sticker']);
 
 export function Edgeless({ docId }: { docId: string }) {
   const elements = useStore((s) => s.docs[docId]?.elements ?? []);
@@ -121,8 +136,10 @@ export function Edgeless({ docId }: { docId: string }) {
   const [marquee, setMarquee] = useState<Rect | null>(null);
   // alignment guides while moving or resizing (hold ⌘ / Ctrl to move freely)
   const [guides, setGuides] = useState<Guide[]>([]);
+  // double-clicking a group lets you pick what's inside it until you click elsewhere
+  const [insideGroup, setInsideGroup] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [renameFrame, setRenameFrame] = useState<FrameElement | null>(null);
+  const [renameFrame, setRenameFrame] = useState<FrameElement | GroupElement | null>(null);
   const [presenting, setPresenting] = useState<number | null>(null);
   const drag = useRef<Drag | null>(null);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -250,6 +267,22 @@ export function Edgeless({ docId }: { docId: string }) {
   const byIdRef = useRef(byId);
   byIdRef.current = byId;
 
+  /** Locked itself or through its group. */
+  const isLocked = (el: SurfaceElement | undefined): boolean => !!el && (!!el.locked || (!!el.groupId && isLocked(byIdRef.current.get(el.groupId))));
+
+  /** A click on an element selects its outermost group (unless working inside that group). */
+  const selectable = (id: string): string => {
+    let el = byIdRef.current.get(id);
+    while (el?.groupId && el.groupId !== insideGroupRef.current) {
+      const g = byIdRef.current.get(el.groupId);
+      if (!g) break;
+      el = g;
+    }
+    return el?.id ?? id;
+  };
+  const insideGroupRef = useRef(insideGroup);
+  insideGroupRef.current = insideGroup;
+
   /** Boxes to snap to: other elements on or near the screen (not connectors or groups). */
   const snapTargets = (exclude: Set<string>): Rect[] => {
     const c = containerRef.current;
@@ -284,10 +317,24 @@ export function Edgeless({ docId }: { docId: string }) {
     if (e.button === 1 || tool === 'hand' || spaceDown.current) {
       drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
     } else if (tool === 'select') {
+      if (target.closest('[data-rotate]')) {
+        const el = byId.get(selectionRef.current[0]);
+        if (el && ROTATABLE.has(el.type) && !isLocked(el)) {
+          const center: [number, number] = [el.x + el.w / 2, el.y + el.h / 2];
+          beginGesture(docId);
+          drag.current = { kind: 'rotate', id: el.id, center, startAngle: angleTo(center[0], center[1], p[0], p[1]), startRotate: el.rotate ?? 0 };
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp, { once: true });
+        }
+        return;
+      }
       const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as Handle | undefined;
       if (handle) {
         const sel = selectionRef.current.map((id) => byId.get(id)!).filter(Boolean);
-        const bounds = boundsOf(sel.map((s) => boundsFor(s, byId)));
+        if (sel.some((s) => isLocked(s))) return;
+        // one turned element resizes along its own sides
+        const single = sel.length === 1 && sel[0].rotate ? sel[0] : null;
+        const bounds = single ? { x: single.x, y: single.y, w: single.w, h: single.h } : boundsOf(sel.map((s) => boundsFor(s, byId)));
         if (bounds) {
           beginGesture(docId);
           drag.current = {
@@ -301,7 +348,10 @@ export function Edgeless({ docId }: { docId: string }) {
           };
         }
       } else {
-        const id = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+        const hitId = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+        const id = hitId ? selectable(hitId) : null;
+        // clicking outside the group being worked in leaves it
+        if (insideGroup && (!hitId || byId.get(hitId)?.groupId !== insideGroup)) setInsideGroup(null);
         const now = Date.now();
         const isDouble =
           now - lastDown.current.t < 380 &&
@@ -309,8 +359,15 @@ export function Edgeless({ docId }: { docId: string }) {
           Math.hypot(e.clientX - lastDown.current.x, e.clientY - lastDown.current.y) < 6;
         lastDown.current = { id, t: now, x: e.clientX, y: e.clientY };
         if (isDouble) {
-          if (id) startEditing(byId.get(id)!);
-          else createText(p);
+          const el = id ? byId.get(id) : undefined;
+          // double-click a group: work inside it, starting with what was clicked
+          if (el?.type === 'group' && hitId) {
+            setInsideGroup(el.id);
+            setSelection([byId.get(hitId)?.groupId === el.id ? hitId : selectable(hitId)]);
+            return;
+          }
+          if (el && !isLocked(el)) startEditing(el);
+          else if (!el) createText(p);
           return;
         }
         if (id) {
@@ -318,9 +375,35 @@ export function Edgeless({ docId }: { docId: string }) {
           if (e.shiftKey) sel = sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id];
           else if (!sel.includes(id)) sel = [id];
           setSelection(sel);
+          // locked things can be selected, but stay where they are
+          const free = sel.filter((sid) => !isLocked(byId.get(sid)));
+          if (!free.length) return;
           // a frame carries everything inside it, a group its members
-          const moving = movingSet(sel, elements, byId);
+          let moving = movingSet(free, elements, byId);
           beginGesture(docId);
+          // ⌥-drag: leave the originals and drag copies
+          if (e.altKey) {
+            const originals = elements.filter((x) => moving.has(x.id));
+            const copies = cloneElements(originals, 0);
+            const idMap = new Map(originals.map((o, k) => [o.id, copies[k].id]));
+            useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
+            const copyById = new Map(copies.map((c) => [c.id, c]));
+            for (const c of copies) byId.set(c.id, c);
+            moving = new Set(copies.map((c) => c.id));
+            const picked = free.map((sid) => idMap.get(sid)!).filter(Boolean);
+            setSelection(picked);
+            drag.current = {
+              kind: 'move',
+              start: p,
+              snap: new Map(copies.map((c) => [c.id, copyById.get(c.id)!])),
+              moved: false,
+              box: boundsOf(picked.map((pid) => boundsFor(copyById.get(pid)!, byId))),
+              others: snapTargets(new Set([...moving, ...idMap.keys()])),
+            };
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp, { once: true });
+            return;
+          }
           drag.current = {
             kind: 'move',
             start: p,
@@ -332,6 +415,7 @@ export function Edgeless({ docId }: { docId: string }) {
         } else {
           if (!e.shiftKey) setSelection([]);
           drag.current = { kind: 'marquee', start: p, base: e.shiftKey ? selectionRef.current : [] };
+          if (!e.shiftKey) setInsideGroup(null);
         }
       }
     } else if (tool === 'note') {
@@ -469,7 +553,7 @@ export function Edgeless({ docId }: { docId: string }) {
             const b = boundsFor(el, byIdRef.current);
             return el.type === 'frame' ? contains(r, b) : intersects(r, b);
           })
-          .map((el) => el.id);
+          .map((el) => (el.groupId && el.groupId !== insideGroupRef.current ? selectable(el.id) : el.id));
         setSelection([...new Set([...d.base, ...hits])]);
         break;
       }
@@ -477,6 +561,9 @@ export function Edgeless({ docId }: { docId: string }) {
         const { bounds: b, handle } = d;
         let dx = p[0] - d.start[0];
         let dy = p[1] - d.start[1];
+        // a single turned element: measure the drag along its own sides
+        const turned = d.snap.size === 1 ? [...d.snap.values()][0].rotate ?? 0 : 0;
+        if (turned) [dx, dy] = rotatePoint(dx, dy, 0, 0, -turned);
         let { x, y, w, h } = b;
         if (handle.includes('e')) w = b.w + dx;
         if (handle.includes('w')) (w = b.w - dx), (x = b.x + dx);
@@ -488,6 +575,23 @@ export function Edgeless({ docId }: { docId: string }) {
           else w = h * ratio;
           if (handle.includes('w')) x = b.x + b.w - w;
           if (handle.includes('n')) y = b.y + b.h - h;
+        }
+        if (turned) {
+          // keep the opposite side in place: move the centre along the element's own axes
+          const c0: [number, number] = [b.x + b.w / 2, b.y + b.h / 2];
+          const [ox, oy] = rotatePoint(x + w / 2 - c0[0], y + h / 2 - c0[1], 0, 0, turned);
+          w = Math.max(16, w);
+          h = Math.max(16, h);
+          const id = [...d.snap.keys()][0];
+          update(docId, (doc) => {
+            const el = doc.elements.find((q) => q.id === id);
+            if (!el) return;
+            el.x = c0[0] + ox - w / 2;
+            el.y = c0[1] + oy - h / 2;
+            el.w = w;
+            if (el.type !== 'note') el.h = h;
+          });
+          break;
         }
         if (!d.keepRatio && !(e.metaKey || e.ctrlKey)) {
           const s = snapResize({ x, y, w, h }, handle, d.others, 6 / vpRef.current.zoom);
@@ -521,8 +625,18 @@ export function Edgeless({ docId }: { docId: string }) {
         ops.patch(d.id, r);
         break;
       }
+      case 'rotate': {
+        const a = angleTo(d.center[0], d.center[1], p[0], p[1]);
+        let deg = d.startRotate + a - d.startAngle;
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        deg = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
+        ops.patch(d.id, { rotate: deg || undefined } as Partial<SurfaceElement>);
+        break;
+      }
       case 'brush': {
-        d.pts.push(p);
+        // Shift draws a straight line from where the stroke started
+        if (e.shiftKey) d.pts.splice(1, d.pts.length, p);
+        else d.pts.push(p);
         const xs = d.pts.map((q) => q[0]);
         const ys = d.pts.map((q) => q[1]);
         const minX = Math.min(...xs);
@@ -615,16 +729,19 @@ export function Edgeless({ docId }: { docId: string }) {
       const sel = selectionRef.current;
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) {
         e.preventDefault();
-        ops.remove(sel);
-        setSelection([]);
+        removeSelected(sel);
+      } else if (mod && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) ungroup(sel);
+        else group(sel);
       } else if (mod && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         setSelection(elementsRef.current.map((x) => x.id));
       } else if (mod && e.key.toLowerCase() === 'd' && sel.length) {
         e.preventDefault();
-        const copies = cloneElements(elementsRef.current.filter((x) => sel.includes(x.id)), 24);
+        const copies = cloneElements(elementsRef.current.filter((x) => withMembers(sel).has(x.id)), 24);
         useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
-        setSelection(copies.map((c) => c.id));
+        setSelection(copies.filter((c) => !c.groupId).map((c) => c.id));
       } else if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x')) {
         // handled by the copy / cut listeners below, which put the elements on the real clipboard
       } else if (mod && (e.key === '=' || e.key === '+')) {
@@ -647,13 +764,8 @@ export function Edgeless({ docId }: { docId: string }) {
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-        useStore.getState().updateDoc(docId, (d) => {
-          for (const el of d.elements)
-            if (sel.includes(el.id)) {
-              el.x += dx;
-              el.y += dy;
-            }
-        });
+        const free = sel.filter((sid) => !isLocked(byIdRef.current.get(sid)));
+        if (free.length) useStore.getState().updateDoc(docId, (d) => applyOffsets(d, new Map(free.map((sid) => [sid, [dx, dy] as [number, number]]))));
       } else if (!mod && !e.altKey) {
         const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame' };
         const next = map[e.key.toLowerCase()];
@@ -700,7 +812,7 @@ export function Edgeless({ docId }: { docId: string }) {
           }
         }
         useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
-        setSelection(copies.map((x) => x.id));
+        setSelection(copies.filter((x) => !x.groupId).map((x) => x.id));
         return;
       }
       const text = e.clipboardData?.getData('text/plain');
@@ -725,11 +837,8 @@ export function Edgeless({ docId }: { docId: string }) {
       const sel = selectionRef.current;
       if (!sel.length || !e.clipboardData) return;
       e.preventDefault();
-      writeCopiedElements(e.clipboardData, elementsRef.current.filter((x) => sel.includes(x.id)));
-      if (e.type === 'cut') {
-        ops.remove(sel);
-        setSelection([]);
-      }
+      writeCopiedElements(e.clipboardData, elementsRef.current.filter((x) => withMembers(sel).has(x.id)));
+      if (e.type === 'cut') removeSelected(sel);
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -743,6 +852,7 @@ export function Edgeless({ docId }: { docId: string }) {
       window.removeEventListener('copy', copyOrCut);
       window.removeEventListener('cut', copyOrCut);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId, editing, presenting, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
 
   const addImage = async (file: File, mx: number, my: number) => {
@@ -785,6 +895,84 @@ export function Edgeless({ docId }: { docId: string }) {
     if (!blocks.length) return;
     historyBoundary(docId);
     addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
+  };
+
+  /* ---------- groups, locking, deleting ---------- */
+
+  /** Group the selection (⌘G). Groups in it are dissolved into the new one, so groups don't nest. */
+  const group = (ids: string[]) => {
+    const els = elementsRef.current;
+    const picked = ids.map((id) => byIdRef.current.get(id)).filter((x): x is SurfaceElement => !!x && !isLocked(x));
+    const leaves = new Set<string>();
+    const oldGroups = new Set<string>();
+    for (const el of picked) {
+      if (el.type === 'group') {
+        oldGroups.add(el.id);
+        for (const m of els) if (m.groupId === el.id) leaves.add(m.id);
+      } else leaves.add(el.id);
+    }
+    if (leaves.size < 2) return;
+    const gid = uid();
+    const count = els.filter((x) => x.type === 'group').length;
+    const b = boundsOf([...leaves].map((id) => boundsFor(byIdRef.current.get(id)!, byIdRef.current)))!;
+    const g: GroupElement = { id: gid, type: 'group', title: `Group ${count + 1}`, ...b };
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      d.elements = d.elements.filter((x) => !oldGroups.has(x.id));
+      for (const x of d.elements) if (leaves.has(x.id)) x.groupId = gid;
+      d.elements.push(g);
+    });
+    setSelection([gid]);
+  };
+
+  /** Ungroup (⌘⇧G): the members stay, selected. */
+  const ungroup = (ids: string[]) => {
+    const groups = new Set(ids.filter((id) => byIdRef.current.get(id)?.type === 'group'));
+    if (!groups.size) return;
+    const members = elementsRef.current.filter((x) => x.groupId && groups.has(x.groupId)).map((x) => x.id);
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      d.elements = d.elements.filter((x) => !groups.has(x.id));
+      for (const x of d.elements) if (x.groupId && groups.has(x.groupId)) delete x.groupId;
+    });
+    setInsideGroup(null);
+    setSelection(members);
+  };
+
+  /** Delete the selection (not locked things); a group goes with its members. */
+  const removeSelected = (ids: string[]) => {
+    const gone = new Set<string>();
+    for (const id of ids) {
+      const el = byIdRef.current.get(id);
+      if (!el || isLocked(el)) continue;
+      gone.add(id);
+      if (el.type === 'group') for (const m of elementsRef.current) if (m.groupId === id) gone.add(m.id);
+    }
+    if (!gone.size) return;
+    ops.remove([...gone]);
+    // a group left with fewer than two members dissolves
+    const left = useStore.getState().docs[docId]?.elements ?? [];
+    const thin = left.filter((g) => g.type === 'group' && left.filter((m) => m.groupId === g.id).length < 2).map((g) => g.id);
+    if (thin.length)
+      useStore.getState().updateDoc(docId, (d) => {
+        d.elements = d.elements.filter((x) => !thin.includes(x.id));
+        for (const x of d.elements) if (x.groupId && thin.includes(x.groupId)) delete x.groupId;
+      });
+    setSelection(ids.filter((id) => !gone.has(id) && byIdRef.current.has(id)));
+  };
+
+  /** The ids with the members of any groups among them (what a copy has to include). */
+  const withMembers = (ids: string[]) => {
+    const out = new Set(ids);
+    for (const x of elementsRef.current) if (x.groupId && out.has(x.groupId)) out.add(x.id);
+    return out;
+  };
+
+  const setLocked = (ids: string[], locked: boolean) => {
+    historyBoundary(docId);
+    useStore.getState().updateDoc(docId, (d) => {
+      for (const x of d.elements) if (ids.includes(x.id)) x.locked = locked || undefined;
+    });
   };
 
   /* ---------- align, distribute, tidy up ---------- */
@@ -888,13 +1076,33 @@ export function Edgeless({ docId }: { docId: string }) {
       </div>
       </CanvasZoom.Provider>
 
-      {selBounds && presenting === null && (
-        <div className={`selection-box${editing ? ' editing' : ''}`} style={screen(selBounds)}>
-          {!editing &&
-            !onlyConnectors &&
-            handles.map((h) => <div key={h} className={`handle h-${h}`} data-handle={h} />)}
-        </div>
-      )}
+      {selBounds && presenting === null && (() => {
+        const one = selected.length === 1 ? selected[0] : null;
+        const turned = one && one.rotate && ROTATABLE.has(one.type) ? one : null;
+        const locked = selected.some((s) => isLocked(s));
+        // a single turned element gets a box that turns with it
+        const box = turned
+          ? { ...screen({ x: turned.x, y: turned.y, w: turned.w, h: turned.h }), transform: `rotate(${turned.rotate}deg)` }
+          : screen(selBounds);
+        return (
+          <div className={`selection-box${editing ? ' editing' : ''}${locked ? ' locked' : ''}`} style={box}>
+            {!editing && !onlyConnectors && !locked && handles.map((h) => <div key={h} className={`handle h-${h}`} data-handle={h} />)}
+            {!editing && !locked && one && ROTATABLE.has(one.type) && <div className="rotate-handle" data-rotate="" title="Rotate (Shift: 15° steps)" />}
+            {locked && <span className="lock-badge" aria-label="Locked">🔒</span>}
+          </div>
+        );
+      })()}
+      {presenting === null &&
+        elements
+          .filter((g): g is GroupElement => g.type === 'group' && (selection.includes(g.id) || insideGroup === g.id))
+          .map((g) => {
+            const b = boundsFor(g, byId);
+            return (
+              <div key={g.id} className={`group-outline${insideGroup === g.id ? ' inside' : ''}`} style={screen({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 })}>
+                <span className="group-title">{g.title}</span>
+              </div>
+            );
+          })}
       {selected.length > 1 &&
         presenting === null &&
         selected.map((s) => <div key={s.id} className="selection-outline" style={screen(boundsFor(s, byId))} />)}
@@ -918,16 +1126,18 @@ export function Edgeless({ docId }: { docId: string }) {
               docId={docId}
               selected={selected}
               anchor={screen(selBounds)}
-              onDelete={() => {
-                ops.remove(selection);
-                setSelection([]);
-              }}
+              locked={selected.some((s) => isLocked(s))}
+              onLock={(on) => setLocked(selection, on)}
+              onGroup={() => group(selection)}
+              onUngroup={() => ungroup(selection)}
+              onDelete={() => removeSelected(selection)}
               onDuplicate={() => {
-                const copies = cloneElements(selected, 24);
+                const copies = cloneElements(elementsRef.current.filter((x) => withMembers(selection).has(x.id)), 24);
                 useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
-                setSelection(copies.map((c) => c.id));
+                setSelection(copies.filter((c) => !c.groupId).map((c) => c.id));
               }}
               onRename={(f) => setRenameFrame(f)}
+              onRenameGroup={(g) => setRenameFrame(g)}
               onArrange={arrange}
             />
           )}
@@ -966,7 +1176,7 @@ export function Edgeless({ docId }: { docId: string }) {
       )}
       {renameFrame && (
         <PromptDialog
-          title="Rename frame"
+          title={renameFrame.type === 'group' ? 'Rename group' : 'Rename frame'}
           initial={renameFrame.title}
           onSubmit={(v) => ops.patch(renameFrame.id, { title: v } as Partial<FrameElement>)}
           onClose={() => setRenameFrame(null)}
