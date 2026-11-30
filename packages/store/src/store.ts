@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { get as idbGet, keys as idbKeys, getMany, setMany, delMany } from 'idb-keyval';
-import type { Block, Collection, Database, DbRow, Doc, DocMode, NoteElement, Settings, SurfaceElement, Tag, Workspace } from '@weave/model/types';
+import type { Block, Collection, Database, DbRow, Doc, DocMode, DocPropDef, DocPropType, NoteElement, PropVisibility, Settings, SurfaceElement, Tag, Workspace } from '@weave/model/types';
 import { uid } from '@weave/core/id';
 import { formatDay } from '@weave/core/date';
 import { setDocLookup } from '@weave/core/database';
@@ -531,13 +531,21 @@ export interface WeaveState {
   addPerson(workspaceId: string, name: string): string;
   removePerson(workspaceId: string, personId: string): void;
 
+  /** Add a property to every doc in a workspace; returns its id. */
+  addDocProp(workspaceId: string, name: string, type: DocPropType): string;
+  updateDocProp(workspaceId: string, propId: string, patch: Partial<Pick<DocPropDef, 'name'>>): void;
+  /** Remove a property and its value from every doc in the workspace. */
+  deleteDocProp(workspaceId: string, propId: string): void;
+  setPropVisibility(workspaceId: string, propId: string, visibility: PropVisibility): void;
+
   createDoc(opts?: CreateDocOptions): string;
   updateDoc(id: string, recipe: (d: Doc) => void, opts?: { history?: boolean; touch?: boolean }): void;
   trashDoc(id: string): void;
   restoreDoc(id: string): void;
   deleteDoc(id: string): void;
   emptyTrash(workspaceId: string): void;
-  duplicateDoc(id: string): string | null;
+  /** Copy a doc. With `fromTemplate`, the copy is a new doc made from a template: same title, not a template itself. */
+  duplicateDoc(id: string, opts?: { fromTemplate?: boolean }): string | null;
   visitDoc(id: string): void;
   undo(id: string): boolean;
   redo(id: string): boolean;
@@ -631,7 +639,7 @@ function remapImportedDoc(
             // code and equations hold source text (not HTML), so they are left as they are
             if (nb.type !== 'code' && nb.type !== 'equation' && typeof nb.text === 'string') nb = { ...nb, text: sanitizeStoredHtml(nb.text) };
             if (nb.rows) nb = { ...nb, rows: nb.rows.map((row) => row.map((c) => (typeof c === 'string' ? sanitizeStoredHtml(c) : ''))) };
-            if (nb.type === 'bookmark') nb = { ...nb, url: safeUrl(nb.url, 'link') };
+            if (nb.type === 'bookmark' || nb.type === 'embed') nb = { ...nb, url: safeUrl(nb.url, 'link') };
             if (nb.type === 'image') nb = { ...nb, src: safeUrl(nb.src, 'image') };
             if (nb.db) {
               // relations to docs hold doc ids (remapped); relations to databases hold row ids (kept)
@@ -720,6 +728,35 @@ export const useStore = create<WeaveState>()(
           if (w) w.people = (w.people ?? []).filter((p) => p.id !== personId);
         });
       },
+      addDocProp(workspaceId, name, type) {
+        const id = uid();
+        set((s) => {
+          const w = s.workspaces[workspaceId];
+          if (w) w.docProps = [...(w.docProps ?? []), { id, name: name.trim() || 'Untitled', type }];
+        });
+        return id;
+      },
+      updateDocProp(workspaceId, propId, patch) {
+        set((s) => {
+          const p = s.workspaces[workspaceId]?.docProps?.find((x) => x.id === propId);
+          if (p && patch.name !== undefined) p.name = patch.name.trim() || p.name;
+        });
+      },
+      deleteDocProp(workspaceId, propId) {
+        set((s) => {
+          const w = s.workspaces[workspaceId];
+          if (!w) return;
+          w.docProps = (w.docProps ?? []).filter((p) => p.id !== propId);
+          if (w.propVisibility) delete w.propVisibility[propId];
+          for (const d of Object.values(s.docs)) if (d.workspaceId === workspaceId && d.props) delete d.props[propId];
+        });
+      },
+      setPropVisibility(workspaceId, propId, visibility) {
+        set((s) => {
+          const w = s.workspaces[workspaceId];
+          if (w) w.propVisibility = { ...w.propVisibility, [propId]: visibility };
+        });
+      },
       setCurrentWorkspace(id) {
         set((s) => {
           s.currentWorkspaceId = id;
@@ -742,6 +779,7 @@ export const useStore = create<WeaveState>()(
             favorite: false,
             tags: opts.tags ?? [],
             journal: opts.journal,
+            createdBy: get().settings.userName?.trim() || undefined,
             elements: opts.elements ?? [newNote(opts.blocks?.length ? opts.blocks : [newBlock()])],
           };
         });
@@ -809,7 +847,7 @@ export const useStore = create<WeaveState>()(
       emptyTrash(workspaceId) {
         for (const d of Object.values(get().docs)) if (d.workspaceId === workspaceId && d.trashed) get().deleteDoc(d.id);
       },
-      duplicateDoc(id) {
+      duplicateDoc(id, opts = {}) {
         const src = get().docs[id];
         if (!src) return null;
         const copy: Doc = JSON.parse(JSON.stringify(src));
@@ -830,11 +868,14 @@ export const useStore = create<WeaveState>()(
           s.docs[nid] = {
             ...copy,
             id: nid,
-            title: `${src.title || 'Untitled'} (copy)`,
+            title: opts.fromTemplate ? src.title : `${src.title || 'Untitled'} (copy)`,
             createdAt: Date.now(),
             updatedAt: Date.now(),
+            createdBy: get().settings.userName?.trim() || undefined,
+            trashed: false,
             favorite: false,
             journal: undefined,
+            template: opts.fromTemplate ? undefined : copy.template,
           };
         });
         return nid;

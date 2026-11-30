@@ -97,6 +97,7 @@ export function Edgeless({ docId }: { docId: string }) {
     return d ? pageNotesOf(d).map((n) => n.id).join(',') : '';
   });
   const savedViewport = useStore.getState().docs[docId]?.viewport;
+  const canvasTheme = useStore((s) => s.docs[docId]?.edgelessTheme);
   const byId = useMemo(() => new Map(elements.map((e) => [e.id, e])), [elements]);
   const ops = useMemo(() => elementOps(docId), [docId]);
 
@@ -805,6 +806,7 @@ export function Edgeless({ docId }: { docId: string }) {
     <div
       ref={containerRef}
       className={`edgeless tool-${tool}${presenting !== null ? ' presenting' : ''}`}
+      data-canvas-theme={canvasTheme}
       onPointerDown={onPointerDown}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {

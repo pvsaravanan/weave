@@ -163,6 +163,7 @@ export function blocksToMd(blocks: Block[], titleOf?: (id: string) => string, fo
       case 'file':
         if (b.file) lines.push(`[📎 ${b.file.name.replace(/[[\]]/g, '')}](attachment:${encodeURIComponent(b.file.name)})`, '');
         break;
+      case 'embed':
       case 'bookmark':
         if (b.url) lines.push(`[${(b.caption || b.url).replace(/[[\]]/g, '')}](${b.url})`, '');
         break;

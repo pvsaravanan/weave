@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronUp,
   ChevronRight,
-  Clock,
   Copy,
   Download,
   FileText,
@@ -16,13 +15,11 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
-  Plus,
   Presentation,
   Printer,
   RotateCcw,
   Smile,
   Star,
-  Tag as TagIcon,
   Trash2,
   Link2,
   MessageSquare,
@@ -34,12 +31,12 @@ import { pageNotes, elementOps } from '@weave/store/ops';
 import type { Doc, DocIconData } from '@weave/model/types';
 import { NoteEditor } from '../editor/NoteEditor';
 import { Edgeless } from '../edgeless/Edgeless';
+import { DocInfo } from './DocInfo';
 import { focusBlock, focusEditable } from '../editor/caret';
 import { docToMd } from '@weave/core/markdown';
-import { addDays, dayDistance, formatDay, friendlyTimestamp, isoDay, monthSpan, parseIsoDay } from '@weave/core/date';
+import { addDays, dayDistance, formatDay, isoDay, monthSpan, parseIsoDay } from '@weave/core/date';
 import { htmlToText } from '@weave/core/html';
-import { MenuButton, MenuDivider, MenuItem, Popover, Confirm, download, safeFilename, toast } from '../components/ui';
-import { TagChip } from '../components/DocList';
+import { MenuButton, MenuDivider, MenuItem, Confirm, download, safeFilename, toast } from '../components/ui';
 import { docHasContent, docLinksTo, docPlainText, journalPath } from '../components/hooks';
 import { escapeHtml } from '@weave/core/html';
 import { SidebarToggle } from './PageHeader';
@@ -356,7 +353,7 @@ function PageView({ doc }: { doc: Doc }) {
           {doc.journal && <JournalStrip day={doc.journal} />}
           {doc.journal && <JournalEyebrow day={doc.journal} />}
           <TitleEditor doc={doc} readOnly={readOnly} />
-          <Properties doc={doc} readOnly={readOnly} />
+          <DocInfo doc={doc} readOnly={readOnly} />
           <RowSource doc={doc} readOnly={readOnly} />
           {notes.length === 0 && (
             <div className="empty-note">
@@ -459,92 +456,6 @@ function DocIconControl({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
         </button>
       )}
       {anchor && <IconPicker anchor={anchor} current={icon} onPick={setIcon} onRemove={() => setIcon(undefined)} onClose={() => setAnchor(null)} />}
-    </div>
-  );
-}
-
-function Properties({ doc, readOnly }: { doc: Doc; readOnly?: boolean }) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const [q, setQ] = useState('');
-  const tags = useStore((s) => s.tags);
-  const s = useStore.getState();
-  const available = Object.values(tags).filter((t) => t.workspaceId === doc.workspaceId);
-  const matches = available.filter((t) => t.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const exact = available.some((t) => t.name.toLowerCase() === q.trim().toLowerCase());
-  const toggle = (id: string) =>
-    s.updateDoc(doc.id, (d) => void (d.tags = d.tags.includes(id) ? d.tags.filter((t) => t !== id) : [...d.tags, id]));
-
-  return (
-    <div className="properties">
-      <div className="prop">
-        <span className="prop-name">
-          <TagIcon size={14} /> Tags
-        </span>
-        <div className="prop-value tags">
-          {doc.tags.map((t) => (
-            <Link to={`/tag/${t}`} key={t}>
-              <TagChip id={t} onRemove={readOnly ? undefined : () => toggle(t)} />
-            </Link>
-          ))}
-          {!readOnly && (
-            <button className="chip ghost" onClick={(e) => setAnchor(e.currentTarget.getBoundingClientRect())}>
-              <Plus size={12} /> Add tag
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="prop">
-        <span className="prop-name">
-          <Clock size={14} /> Edited
-        </span>
-        <span className="prop-value muted" title={new Date(doc.updatedAt).toLocaleString()}>
-          {friendlyTimestamp(doc.updatedAt)}
-        </span>
-      </div>
-      {/* created only adds information when it differs from the last edit */}
-      {doc.updatedAt - doc.createdAt >= 60_000 && (
-        <div className="prop">
-          <span className="prop-name">
-            <CalendarDays size={14} /> Created
-          </span>
-          <span className="prop-value muted" title={new Date(doc.createdAt).toLocaleString()}>
-            {friendlyTimestamp(doc.createdAt)}
-          </span>
-        </div>
-      )}
-      {anchor && (
-        <Popover anchor={anchor} onClose={() => (setAnchor(null), setQ(''))} className="menu picker">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = q.trim();
-              if (!name) return;
-              const hit = available.find((t) => t.name.toLowerCase() === name.toLowerCase());
-              const id = hit?.id ?? s.createTag(doc.workspaceId, name);
-              if (!doc.tags.includes(id)) toggle(id);
-              setQ('');
-            }}
-          >
-            <input className="input sm" autoFocus placeholder="Search or create a tag" value={q} onChange={(e) => setQ(e.target.value)} />
-          </form>
-          <div className="picker-list">
-            {matches.map((t) => (
-              <MenuItem key={t.id} label={<TagChip id={t.id} />} checked={doc.tags.includes(t.id)} onClick={() => toggle(t.id)} />
-            ))}
-            {q.trim() && !exact && (
-              <MenuItem
-                icon={Plus}
-                label={`Create “${q.trim()}”`}
-                onClick={() => {
-                  toggle(s.createTag(doc.workspaceId, q.trim()));
-                  setQ('');
-                }}
-              />
-            )}
-            {!matches.length && !q.trim() && <div className="nav-empty">Type to create your first tag</div>}
-          </div>
-        </Popover>
-      )}
     </div>
   );
 }

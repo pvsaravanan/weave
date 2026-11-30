@@ -22,7 +22,13 @@ export type BlockType =
   /** a link to a web resource, shown as a card */
   | 'bookmark'
   /** a display equation; `text` holds its LaTeX source */
-  | 'equation';
+  | 'equation'
+  /** a web embed (see `embed` for which kind); `url` holds the pasted link */
+  | 'embed';
+
+/** The kinds of embed block: any page in a frame, or a YouTube / GitHub / Figma / Loom card. */
+export const EMBED_PROVIDERS = ['iframe', 'youtube', 'github', 'figma', 'loom'] as const;
+export type EmbedProvider = (typeof EMBED_PROVIDERS)[number];
 
 /** A doc's icon: an emoji, or a named line icon in one of the palette colours. */
 export type DocIconData = { type: 'emoji'; unicode: string } | { type: 'icon'; name: string; color: CalloutColor };
@@ -57,6 +63,10 @@ export interface Block {
   emoji?: string;
   /** callout background (unset: the neutral default) */
   color?: CalloutColor;
+  /** embed blocks: which kind of embed */
+  embed?: EmbedProvider;
+  /** text blocks: horizontal alignment (unset: left) */
+  align?: 'center' | 'right';
   db?: Database;
 }
 
@@ -312,6 +322,27 @@ export type SurfaceElement =
 
 export type DocMode = 'page' | 'edgeless';
 
+/** Value types of the properties a workspace adds to its docs. */
+export const DOC_PROP_TYPES = ['text', 'number', 'checkbox', 'date', 'url'] as const;
+export type DocPropType = (typeof DOC_PROP_TYPES)[number];
+
+/** A property every doc in a workspace can have (values live on each doc, in `Doc.props`). */
+export interface DocPropDef {
+  id: string;
+  name: string;
+  type: DocPropType;
+}
+
+/** The properties every doc has, in the order the Info section lists them. */
+export const BUILTIN_DOC_PROPS = ['tags', 'mode', 'journal', 'template', 'created', 'updated', 'createdBy', 'edgelessTheme', 'pageWidth'] as const;
+export type BuiltinDocProp = (typeof BUILTIN_DOC_PROPS)[number];
+
+/** When a property shows in the Info section (the rest show after "Show more properties"). */
+export type PropVisibility = 'always' | 'hide-empty' | 'hide';
+
+/** text → string, number → number, checkbox → boolean, date → yyyy-mm-dd, url → string */
+export type DocPropValue = string | number | boolean;
+
 export interface Viewport {
   x: number;
   y: number;
@@ -339,6 +370,14 @@ export interface Doc {
   pageOrder?: string[];
   viewport?: Viewport;
   fullWidth?: boolean;
+  /** offered under "New from template"; new docs made from it are copies of it */
+  template?: boolean;
+  /** the name set in Settings when the doc was created (unset: no name was set) */
+  createdBy?: string;
+  /** the canvas theme in edgeless mode (unset: follows the app theme) */
+  edgelessTheme?: 'light' | 'dark';
+  /** values of the workspace's own properties, by property id */
+  props?: Record<string, DocPropValue>;
   /** files attached to the doc itself (bytes in IndexedDB, see store/files) */
   attachments?: DbAttachment[];
   comments?: DbComment[];
@@ -357,6 +396,10 @@ export interface Workspace {
   color: string;
   createdAt: number;
   people?: Person[];
+  /** properties added to every doc in this workspace, in display order */
+  docProps?: DocPropDef[];
+  /** per property (built-in name or custom id): when it shows in the Info section */
+  propVisibility?: Record<string, PropVisibility>;
 }
 
 export interface Tag {
@@ -386,4 +429,6 @@ export interface Settings {
   /** icon picker: recently used emoji and icons, most recent first */
   recentEmoji?: string[];
   recentIcons?: string[];
+  /** a doc's Info section (properties under the title) is folded away */
+  docInfoCollapsed?: boolean;
 }

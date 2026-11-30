@@ -31,14 +31,27 @@ import {
   Sigma,
   Footprints,
   type LucideIcon,
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Italic,
+  Strikethrough,
+  Underline,
+  ClipboardCopy,
+  FilePlus2,
+  Heading,
 } from 'lucide-react';
-import type { Block, BlockType } from '@weave/model/types';
+import { EMBED_PROVIDERS, type Block, type BlockType, type EmbedProvider } from '@weave/model/types';
 import { blockOps, TEXT_TYPES } from '@weave/store/ops';
 import { newBlock, useStore } from '@weave/store/store';
-import { focusBlock, setCaret } from './caret';
+import { caretOffset, focusBlock, setCaret } from './caret';
 import { useEditorUI } from './ui';
 import { formatDay, isoDay, addDays } from '@weave/core/date';
-import { escapeHtml } from '@weave/core/html';
+import { escapeHtml, htmlToText } from '@weave/core/html';
+import { blocksToMd } from '@weave/core/markdown';
+import { EMBED_META } from '@weave/core/embeds';
+import { EMBED_ICON } from './EmbedBlock';
 import { newDatabase, databaseFromGrid } from '@weave/core/database';
 import { parseCsv, markdownTableGrid } from '@weave/core/csv';
 import { pickFile, toast } from '../components/ui';
@@ -78,6 +91,8 @@ export interface Command {
   icon: LucideIcon;
   keywords?: string;
   hint?: string;
+  /** a submenu (e.g. "Other Headings"); its items are listed directly when searching */
+  children?: Command[];
   run(ctx: CommandCtx): void;
 }
 
@@ -164,7 +179,65 @@ const t = (id: string, label: string, icon: LucideIcon, type: BlockType, keyword
   run: (ctx) => turnInto(ctx, type),
 });
 
-export const SLASH_COMMANDS: Command[] = [
+/**
+ * Bold / italic / underline / strikethrough from the slash menu: applied to the whole block when it
+ * has text, otherwise to what is typed next. The caret stays where it was.
+ */
+export function formatBlock(el: HTMLElement | null, cmd: 'bold' | 'italic' | 'underline' | 'strikeThrough') {
+  if (!el?.matches('.rich') || el.getAttribute('contenteditable') !== 'true') return;
+  el.focus();
+  if (!el.textContent) {
+    document.execCommand(cmd);
+    return;
+  }
+  const at = caretOffset(el);
+  const sel = window.getSelection()!;
+  const all = document.createRange();
+  all.selectNodeContents(el);
+  sel.removeAllRanges();
+  sel.addRange(all);
+  document.execCommand(cmd);
+  setCaret(el, at);
+}
+
+const format = (cmd: 'bold' | 'italic' | 'underline' | 'strikeThrough', label: string, icon: LucideIcon, keywords: string, hint: string): Command => ({
+  id: cmd.toLowerCase(),
+  label,
+  group: 'Style',
+  icon,
+  keywords: `format text ${keywords}`,
+  hint,
+  run: (ctx) => formatBlock(ctx.el, cmd),
+});
+
+/** Align a text block; other blocks (images, tables, code…) keep their own layout. */
+export function alignBlock(ctx: CommandCtx, value: Block['align']) {
+  const b = currentBlock(ctx);
+  if (!b || !TEXT_TYPES.has(b.type)) return;
+  const el = ctx.el;
+  const at = el ? caretOffset(el) : 0;
+  blockOps(ctx.docId, ctx.noteId).update(ctx.blockId, { align: value });
+  if (el) requestAnimationFrame(() => (el.focus(), setCaret(el, at)));
+}
+
+const align = (value: Block['align'], label: string, icon: LucideIcon, keywords: string): Command => ({
+  id: `align-${value ?? 'left'}`,
+  label,
+  group: 'Align',
+  icon,
+  keywords: `alignment justify text ${keywords}`,
+  run: (ctx) => alignBlock(ctx, value),
+});
+
+const EMBED_KEYWORDS: Record<EmbedProvider, string> = {
+  iframe: 'google docs drive sheets slides spotify miro excalidraw bilibili website',
+  youtube: 'video',
+  github: 'repository repo issue pull request pr code',
+  figma: 'design prototype',
+  loom: 'video recording screen',
+};
+
+const BASE_COMMANDS: Command[] = [
   t('text', 'Text', Pilcrow, 'paragraph', 'paragraph plain'),
   t('h1', 'Heading 1', Heading1, 'h1', 'title big', '#'),
   t('h2', 'Heading 2', Heading2, 'h2', 'subtitle', '##'),
@@ -187,6 +260,13 @@ export const SLASH_COMMANDS: Command[] = [
     hint: '---',
     run: (ctx) => insertBlock(ctx, newBlock('divider')),
   },
+  format('bold', 'Bold', Bold, 'strong', '⌘B'),
+  format('italic', 'Italic', Italic, 'emphasis em', '⌘I'),
+  format('underline', 'Underline', Underline, 'underscore', '⌘U'),
+  format('strikeThrough', 'Strikethrough', Strikethrough, 'strike crossed delete', '⌘⇧S'),
+  align(undefined, 'Align left', AlignLeft, 'left start'),
+  align('center', 'Align center', AlignCenter, 'centre middle'),
+  align('right', 'Align right', AlignRight, 'end'),
   {
     id: 'equation',
     label: 'Equation',
@@ -399,7 +479,138 @@ export const SLASH_COMMANDS: Command[] = [
     keywords: 'remove',
     run: (ctx) => blockOps(ctx.docId, ctx.noteId).remove(ctx.blockId),
   },
+  {
+    id: 'copy',
+    label: 'Copy',
+    group: 'Actions',
+    icon: ClipboardCopy,
+    keywords: 'clipboard',
+    run: (ctx) => void copyBlock(ctx),
+  },
+  {
+    id: 'new-doc',
+    label: 'New Doc',
+    group: 'Page',
+    icon: FilePlus2,
+    keywords: 'page create subpage child',
+    run: (ctx) => newLinkedDoc(ctx),
+  },
+  ...EMBED_PROVIDERS.map<Command>((p) => ({
+    id: `embed-${p}`,
+    label: EMBED_META[p].label,
+    group: 'Content & Media',
+    icon: EMBED_ICON[p],
+    keywords: `embed iframe web ${EMBED_KEYWORDS[p]}`,
+    run: (ctx) => {
+      // keep the focus in the link field (it autofocuses), with a fresh line ready below
+      const id = insertBlock(ctx, newBlock('embed', '', { embed: p }), false);
+      blockOps(ctx.docId, ctx.noteId).insertAfter(id, newBlock());
+    },
+  })),
 ];
+
+
+/** "Copy" in the slash menu: the line as Markdown, so it pastes with its formatting. */
+async function copyBlock(ctx: CommandCtx) {
+  const b = currentBlock(ctx);
+  if (!b) return;
+  const md = blocksToMd([b], (id) => useStore.getState().docs[id]?.title || 'Untitled').trim();
+  try {
+    await navigator.clipboard.writeText(md);
+    toast('Copied to clipboard');
+  } catch {
+    toast('Couldn’t copy: the browser blocked clipboard access');
+  }
+}
+
+/** "New Doc": create an empty doc and link it here as a card (the current line if it's empty). */
+function newLinkedDoc(ctx: CommandCtx) {
+  const s = useStore.getState();
+  const ws = s.docs[ctx.docId]?.workspaceId;
+  const id = s.createDoc({ workspaceId: ws });
+  const ops = blockOps(ctx.docId, ctx.noteId);
+  const b = currentBlock(ctx);
+  const empty = b && TEXT_TYPES.has(b.type) && !(ctx.el?.textContent ?? htmlToText(b.text)).trim();
+  const at = empty ? (ops.update(ctx.blockId, { type: 'linked', docId: id, text: '' }), ctx.blockId) : ops.insertAfter(ctx.blockId, newBlock('linked', '', { docId: id }));
+  focusBlock(ops.insertAfter(at, newBlock()), 'start');
+}
+
+/**
+ * The slash menu's layout, in order: [id, group, label?]. Weave's extras
+ * (footnotes, CSV import) sit at the end of the group they belong to.
+ */
+const LAYOUT: [string, string, string?][] = [
+  ['text', 'Basic'],
+  ['h1', 'Basic'],
+  ['h2', 'Basic'],
+  ['h3', 'Basic'],
+  ['other-headings', 'Basic'],
+  ['code', 'Basic', 'Code Block'],
+  ['divider', 'Basic'],
+  ['quote', 'Basic'],
+  ['inline-equation', 'Basic'],
+  ['callout', 'Basic'],
+  ['bulleted', 'List', 'Bulleted List'],
+  ['numbered', 'List', 'Numbered List'],
+  ['todo', 'List', 'To-do List'],
+  ['align-left', 'Align'],
+  ['align-center', 'Align'],
+  ['align-right', 'Align'],
+  ['bold', 'Style'],
+  ['italic', 'Style'],
+  ['underline', 'Style'],
+  ['strikethrough', 'Style'],
+  ['new-doc', 'Page'],
+  ['linked', 'Page', 'Linked Doc'],
+  ['table', 'Content & Media'],
+  ['image', 'Content & Media'],
+  ['bookmark', 'Content & Media', 'Link'],
+  ['file', 'Content & Media', 'Attachment'],
+  ['pdf', 'Content & Media'],
+  ['embed-iframe', 'Content & Media'],
+  ['embed-youtube', 'Content & Media'],
+  ['embed-github', 'Content & Media'],
+  ['embed-figma', 'Content & Media'],
+  ['embed-loom', 'Content & Media'],
+  ['equation', 'Content & Media'],
+  ['footnote', 'Content & Media'],
+  ['today', 'Date'],
+  ['tomorrow', 'Date'],
+  ['yesterday', 'Date'],
+  ['now', 'Date'],
+  ['database', 'Database', 'Table View'],
+  ['kanban', 'Database', 'Kanban View'],
+  ['import-db', 'Database'],
+  ['up', 'Actions', 'Move Up'],
+  ['down', 'Actions', 'Move Down'],
+  ['copy', 'Actions'],
+  ['duplicate', 'Actions'],
+  ['delete', 'Actions'],
+];
+
+function arrange(base: Command[]): Command[] {
+  const byId = new Map(base.map((c) => [c.id, c]));
+  const pick = (id: string, group: string, label?: string): Command => {
+    const c = byId.get(id)!;
+    // the old name stays searchable ("bookmark", "file", "kanban board"…)
+    return label && label !== c.label ? { ...c, group, label, keywords: `${c.keywords ?? ''} ${c.label.toLowerCase()}` } : { ...c, group };
+  };
+  return LAYOUT.map(([id, group, label]) =>
+    id === 'other-headings'
+      ? {
+          id,
+          label: 'Other Headings',
+          group,
+          icon: Heading,
+          keywords: 'h4 h5 h6 heading',
+          children: ['h4', 'h5', 'h6'].map((h) => pick(h, group)),
+          run: () => {},
+        }
+      : pick(id, group, label),
+  );
+}
+
+export const SLASH_COMMANDS: Command[] = arrange(BASE_COMMANDS);
 
 export const TURN_INTO: { type: BlockType; label: string; icon: LucideIcon }[] = [
   { type: 'paragraph', label: 'Text', icon: Pilcrow },
@@ -420,5 +631,6 @@ export const TURN_INTO: { type: BlockType; label: string; icon: LucideIcon }[] =
 export function filterCommands(q: string): Command[] {
   const s = q.trim().toLowerCase();
   if (!s) return SLASH_COMMANDS;
-  return SLASH_COMMANDS.filter((c) => `${c.label} ${c.keywords ?? ''} ${c.id}`.toLowerCase().includes(s));
+  // when searching, submenu items are listed in place of their submenu
+  return SLASH_COMMANDS.flatMap((c) => c.children ?? [c]).filter((c) => `${c.label} ${c.keywords ?? ''} ${c.id}`.toLowerCase().includes(s));
 }

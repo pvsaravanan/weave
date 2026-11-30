@@ -33,6 +33,7 @@ import { useFileUrl } from '../components/useFileUrl';
 import { DocIcon } from '../components/DocIcon';
 import { EquationBlock, editInlineMath, renderInlineMath } from './MathBlocks';
 import { LanguagePicker } from './LanguagePicker';
+import { EmbedBlock } from './EmbedBlock';
 import { editFootnote, markFootnotes } from './Footnotes';
 import { renderDiagram, type DiagramResult } from '../lib/mermaid';
 
@@ -197,7 +198,7 @@ const BLOCK_SHORTCUTS: [RegExp, Block['type'], Partial<Block>?][] = [
 
 function BlockMenu({ ctx, anchor, onClose, block }: { ctx: CommandCtx; anchor: DOMRect; onClose: () => void; block: Block }) {
   const ops = blockOps(ctx.docId, ctx.noteId);
-  if (block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark' || block.type === 'equation') {
+  if (block.type === 'table' || block.type === 'database' || block.type === 'file' || block.type === 'bookmark' || block.type === 'embed' || block.type === 'equation') {
     return (
       <Popover anchor={anchor} onClose={onClose} className="menu">
         {block.type === 'table' && (
@@ -311,6 +312,9 @@ export const BlockView = memo(function BlockView(props: BlockProps) {
       break;
     case 'bookmark':
       body = <BookmarkBlock {...props} />;
+      break;
+    case 'embed':
+      body = <EmbedBlock {...props} />;
       break;
     case 'equation':
       body = <EquationBlock {...props} />;
@@ -735,7 +739,7 @@ function TextBlock({ docId, noteId, block, number, readOnly }: BlockProps) {
         elRef={elRef}
         html={block.text}
         readOnly={readOnly}
-        className={`t-${block.type}`}
+        className={`t-${block.type}${block.align === 'center' || block.align === 'right' ? ` align-${block.align}` : ''}`}
         placeholder={PLACEHOLDERS[block.type]}
         onChange={(html) => ops.update(block.id, { text: html })}
         onKeyDown={onKeyDown}

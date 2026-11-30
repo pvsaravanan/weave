@@ -18,6 +18,7 @@ import {
   ChevronsLeft,
   PlusCircle,
   HelpCircle,
+  LayoutTemplate,
 } from 'lucide-react';
 import { DocIcon } from './DocIcon';
 import { WEAVE_MARK_PATH, WEAVE_WORDMARK_PATH, WEAVE_WORDMARK_WIDTH } from './logoPath';
@@ -91,6 +92,7 @@ export function Sidebar({ onSearch, onSettings }: { onSearch: () => void; onSett
   const myCollections = Object.values(collections).filter((c) => c.workspaceId === currentId);
   const recentDocs = recent.map((id) => allDocs[id]).filter((d) => d && d.workspaceId === currentId && !d.trashed).slice(0, 5);
   const journalCount = docs.filter((d) => d.journal).length;
+  const templates = docs.filter((d) => d.template).sort((a, b) => a.title.localeCompare(b.title));
   const tagCount = Object.values(tags).filter((t) => t.workspaceId === currentId).length;
   const [dialog, setDialog] = useState<null | { kind: 'new-ws' } | { kind: 'new-col' } | { kind: 'rename-col'; id: string; name: string } | { kind: 'delete-col'; id: string; name: string }>(null);
 
@@ -123,6 +125,21 @@ export function Sidebar({ onSearch, onSettings }: { onSearch: () => void; onSett
               <MenuItem icon={FilePlus2} label="New doc" onClick={() => (newDoc(), close())} />
               <MenuItem icon={Presentation} label="New whiteboard" onClick={() => (newDoc({ mode: 'edgeless' }), close())} />
               <MenuItem icon={CalendarDays} label="Today’s journal" onClick={() => (navigate(journalPath()), close())} />
+              <MenuDivider />
+              <div className="menu-title">New from template</div>
+              {templates.map((t) => (
+                <MenuItem
+                  key={t.id}
+                  icon={LayoutTemplate}
+                  label={<span className="truncate">{t.title || 'Untitled'}</span>}
+                  onClick={() => {
+                    close();
+                    const id = useStore.getState().duplicateDoc(t.id, { fromTemplate: true });
+                    if (id) navigate(`/doc/${id}`);
+                  }}
+                />
+              ))}
+              {!templates.length && <div className="nav-empty">Tick “Template” in a doc’s Info to use it here</div>}
               <MenuDivider />
               <MenuItem icon={Import} label="Import Markdown / CSV" onClick={() => (close(), importMarkdownFile(navigate))} />
             </div>
