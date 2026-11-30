@@ -11,6 +11,7 @@ import type {
   GroupElement,
   MindNode,
   MindmapElement,
+  MindmapStyle,
   NoteElement,
   ConnectorMode,
 } from '@weave/model/types';
@@ -152,6 +153,7 @@ export function Edgeless({ docId }: { docId: string }) {
   const [noteKind, setNoteKind] = useState<NoteKind>('paragraph');
   // the fill new shapes get (solid, no visible border; "no fill" draws an outline)
   const [shapeColor, setShapeColor] = useState('var(--c-yellow)');
+  const [mindStyle, setMindStyle] = useState<MindmapStyle>(1);
   // mind maps: the node picked (keyboard target), the one being typed in, and a drop target while dragging
   const [mindFocus, setMindFocus] = useState<{ el: string; node: string } | null>(null);
   const [mindEditing, setMindEditing] = useState<string | null>(null);
@@ -553,7 +555,7 @@ export function Edgeless({ docId }: { docId: string }) {
       }
       drag.current = { kind: 'create', id, start: p, elType: tool };
     } else if (tool === 'mindmap') {
-      const el: MindmapElement = { id: uid(), type: 'mindmap', x: p[0] - 70, y: p[1] - 24, w: 1, h: 1, root: starterMindmap(), style: 1, layout: 'right' };
+      const el: MindmapElement = { id: uid(), type: 'mindmap', x: p[0] - 70, y: p[1] - 24, w: 1, h: 1, root: starterMindmap(), style: mindStyle, layout: 'right' };
       historyBoundary(docId);
       ops.add(el);
       setTool('select');
@@ -1319,7 +1321,7 @@ export function Edgeless({ docId }: { docId: string }) {
       return;
     }
     const [cx, cy] = viewCentre();
-    const draft: MindmapElement = { id: uid(), type: 'mindmap', x: 0, y: 0, w: 1, h: 1, root, style: 1, layout: root.children.length > 5 ? 'balance' : 'right' };
+    const draft: MindmapElement = { id: uid(), type: 'mindmap', x: 0, y: 0, w: 1, h: 1, root, style: mindStyle, layout: root.children.length > 5 ? 'balance' : 'right' };
     const b = mindmapBounds(draft);
     draft.x = cx - b.w / 2 - b.x;
     draft.y = cy - b.h / 2 - b.y;
@@ -1751,6 +1753,8 @@ export function Edgeless({ docId }: { docId: string }) {
             setNoteKind={setNoteKind}
             shapeColor={shapeColor}
             setShapeColor={setShapeColor}
+            mindStyle={mindStyle}
+            setMindStyle={setMindStyle}
             onImage={() => void pickImage()}
             onLink={insertLink}
             onNoteImage={() => void fileInNote('image/*')}

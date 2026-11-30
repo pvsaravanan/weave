@@ -129,7 +129,7 @@ describe('highlighter, stickers, templates', () => {
   it('imports a FreeMind file as a mind map, from the mind map tool', async () => {
     pickFile.mockResolvedValue({ name: 'trip.mm', text: async () => '<map><node TEXT="Trip"><node TEXT="Packing"/><node TEXT="Flights"/></node></map>' });
     await key('m');
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.sub-toolbar button')].find((b) => b.textContent?.includes('Import'))!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.mind-menu [aria-label^="Import a mind map"]')!.click());
     await act(async () => {});
     const m = mapEl();
     expect(m.root.text).toBe('Trip');
@@ -259,5 +259,27 @@ describe('the illustrated toolbar', () => {
         .filter((e) => e.type === 'shape')
         .at(-1),
     ).toMatchObject({ fill: 'transparent', stroke: 'var(--c-ink)' });
+  });
+
+  it('the mind map card opens drawn options: pictures, text, four styles and import', async () => {
+    await act(async () => tray('Mind map').click());
+    const labels = [...host.querySelectorAll('.mind-menu .art-option')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'Pictures and files',
+      'Text',
+      'Mind map, style 1',
+      'Mind map, style 2',
+      'Mind map, style 3',
+      'Mind map, style 4',
+      'Import a mind map (.mm, OPML)',
+    ]);
+    expect(host.querySelector('.mind-menu [aria-label="Mind map, style 1"]')!.classList.contains('active')).toBe(true);
+    await act(async () => host.querySelector<HTMLButtonElement>('.mind-menu [aria-label="Mind map, style 3"]')!.click());
+    await pointer(canvas(), 'pointerdown', 300, 300);
+    expect(mapEl().style).toBe(3);
+    // Text from the same menu
+    await act(async () => tray('Mind map').click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.mind-menu [aria-label="Text"]')!.click());
+    expect(host.querySelector('.mind-menu [aria-label="Text"]')!.getAttribute('aria-pressed')).toBe('true');
   });
 });

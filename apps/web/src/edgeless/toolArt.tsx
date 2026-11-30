@@ -117,3 +117,117 @@ export function TemplatesArt() {
     </svg>
   );
 }
+
+/* ---------- the mind map card's menu ---------- */
+
+const small = { width: 96, height: 56, viewBox: '0 0 96 56', 'aria-hidden': true } as const;
+
+/** Pictures and files: a document with a paperclip and a photo. */
+export function MediaArt() {
+  return (
+    <svg {...small}>
+      <rect x="22" y="12" width="30" height="36" rx="5" fill="#4c86f0" transform="rotate(-10 37 30)" />
+      <path d="M28 22h14M28 28h18M28 34h12" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" transform="rotate(-10 37 30)" />
+      <rect x="44" y="14" width="30" height="30" rx="5" fill="#f8c94d" transform="rotate(12 59 29)" />
+      <path d="M48 38 L56 28 L62 34 L66 30 L72 38 Z" fill="#e59a1f" transform="rotate(12 59 29)" />
+      <circle cx="66" cy="21" r="3" fill="#fff" transform="rotate(12 59 29)" />
+      <path d="M40 8 v14 a4 4 0 0 0 8 0 V11 a2.5 2.5 0 0 0 -5 0 v10" fill="none" stroke="#8d939c" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** "Text", lettered. */
+export function TextArt() {
+  return (
+    <svg {...small}>
+      <text
+        x="48"
+        y="38"
+        textAnchor="middle"
+        fontSize="30"
+        fontWeight="800"
+        fontStyle="italic"
+        fontFamily="'Caveat Variable', var(--font-sans)"
+        fill="#6b4fd8"
+        stroke="#fff"
+        strokeWidth="4"
+        paintOrder="stroke"
+      >
+        Text
+      </text>
+    </svg>
+  );
+}
+
+const BR = ['#7b55d6', '#cc3f86', '#f0a63a'];
+/** The three branch ends of a little map, at the right. */
+const ends = [12, 28, 44];
+
+/** A picture of one of Weave's four mind map styles. */
+export function MindStyleArt({ style }: { style: 1 | 2 | 3 | 4 }) {
+  if (style === 2)
+    return (
+      <svg {...small}>
+        <path d="M8 30 q4 -6 8 0 t8 0 t8 -2" fill="none" stroke="var(--text)" strokeWidth="2" strokeLinecap="round" />
+        {ends.map((y, i) => (
+          <g key={y}>
+            <path d={`M34 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke={BR[i]} strokeWidth="2" />
+            <path d={`M58 ${y + 3} H86`} stroke={BR[i]} strokeWidth="2.5" strokeLinecap="round" />
+            <path d={`M62 ${y - 1} q3 -4 6 0 t6 0 t6 -1`} fill="none" stroke="var(--text)" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        ))}
+      </svg>
+    );
+  if (style === 3)
+    return (
+      <svg {...small}>
+        <rect x="6" y="21" width="26" height="16" rx="3" fill="#f8d35c" stroke="#e5b52a" strokeWidth="1.5" />
+        {ends.map((y) => (
+          <g key={y}>
+            <path d={`M32 29 H44 V${y} H58`} fill="none" stroke="#e5b52a" strokeWidth="2" />
+            <rect x="58" y={y - 6} width="28" height="12" rx="2.5" fill="#fdf2c8" stroke="#e5b52a" strokeWidth="1.5" />
+          </g>
+        ))}
+      </svg>
+    );
+  if (style === 4)
+    return (
+      <svg {...small}>
+        <rect x="6" y="21" width="26" height="16" rx="8" fill="var(--text)" />
+        {ends.map((y, i) => (
+          <g key={y}>
+            <path d={`M32 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke="#b9bdc4" strokeWidth="2" />
+            <rect x="58" y={y - 6} width="28" height="12" rx="6" fill={['#e3d8fb', '#fbd6e8', '#fde3c1'][i]} />
+          </g>
+        ))}
+      </svg>
+    );
+  return (
+    <svg {...small}>
+      <rect x="6" y="21" width="26" height="16" rx="8" fill="#4c86f0" />
+      {ends.map((y, i) => (
+        <g key={y}>
+          <path d={`M32 29 C46 29 46 ${y} 58 ${y}`} fill="none" stroke={BR[i]} strokeWidth="2.2" />
+          <rect x="58" y={y - 6} width="28" height="12" rx="3.5" fill="#fff" stroke={BR[i]} strokeWidth="2" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** A dashed outline of a map: import one from a file. */
+export function ImportMapArt() {
+  return (
+    <svg {...small}>
+      <g fill="none" stroke="#a7acb4" strokeWidth="1.8" strokeDasharray="4 3">
+        <rect x="6" y="21" width="26" height="16" rx="5" />
+        {ends.map((y) => (
+          <g key={y}>
+            <path d={`M32 29 H44 V${y} H58`} />
+            <rect x="58" y={y - 6} width="28" height="12" rx="4" />
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
+}

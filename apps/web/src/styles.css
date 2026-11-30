@@ -7168,3 +7168,49 @@ input.frame-title.editing {
   font-size: 12px;
   color: var(--text-3);
 }
+
+/* the mind map card's menu: drawn options */
+.sub-toolbar.mind-menu {
+  height: 76px;
+  padding: 0 12px;
+  border-radius: 16px;
+  gap: 4px;
+}
+.mind-menu .sep {
+  height: 40px;
+  margin: 0 10px;
+}
+.mind-styles {
+  display: flex;
+  gap: 4px;
+}
+.mind-menu .art-option {
+  width: 112px;
+  height: 64px;
+  padding: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: none;
+}
+.mind-menu .art-option:hover {
+  background: var(--bg-hover);
+}
+.mind-menu .art-option.active {
+  background: var(--bg-hover);
+  box-shadow: none;
+}
+.art-option svg {
+  transition: transform 0.15s;
+}
+.art-option:hover svg {
+  transform: scale(1.04);
+}
+@media (max-width: 1000px) {
+  .mind-menu .art-option {
+    width: 76px;
+  }
+  .art-option svg {
+    width: 72px;
+  }
+}

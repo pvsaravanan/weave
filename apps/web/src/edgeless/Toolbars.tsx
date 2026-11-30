@@ -22,14 +22,12 @@ import {
   ImagePlus,
   Paperclip,
   Link2,
-  Upload,
   Download,
   FileDown,
   Image as ImageIcon,
   ListOrdered,
   ArrowRightFromLine,
   ArrowLeftFromLine,
-  Network,
   LayoutTemplate,
   PanelTop,
   Scissors,
@@ -68,13 +66,13 @@ import {
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import { CANVAS_FONTS, CONNECTOR_CAPS, MINDMAP_STYLES, NOTE_SHADOWS, type MindmapElement, type NoteElement, type NoteShadow, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
+import { CANVAS_FONTS, CONNECTOR_CAPS, MINDMAP_STYLES, NOTE_SHADOWS, type MindmapElement, type MindmapStyle, type NoteElement, type NoteShadow, type ConnectorCap, type TextAlign, type TextElement, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
 import { FONT_LABELS, connectorCaps, connectorMode, textCss } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
-import { MenuButton, MenuDivider, MenuItem } from '../components/ui';
-import { EraserArt, MarkerArt, MindArt, NoteArt, PencilArt, ShapesArt, TemplatesArt } from './toolArt';
+import { MenuButton, MenuItem } from '../components/ui';
+import { EraserArt, ImportMapArt, MarkerArt, MediaArt, MindArt, MindStyleArt, NoteArt, PencilArt, ShapesArt, TemplatesArt, TextArt } from './toolArt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { boundsOf } from '@weave/core/geometry';
@@ -130,6 +128,8 @@ export function MainToolbar({
   setNoteKind,
   shapeColor,
   setShapeColor,
+  mindStyle,
+  setMindStyle,
   onImage,
   onLink,
   onNoteImage,
@@ -155,6 +155,8 @@ export function MainToolbar({
   setNoteKind: (k: NoteKind) => void;
   shapeColor: string;
   setShapeColor: (c: string) => void;
+  mindStyle: MindmapStyle;
+  setMindStyle: (s: MindmapStyle) => void;
   onImage: () => void;
   onLink: (target: { docId: string } | { url: string }) => void;
   onNoteImage: () => void;
@@ -230,13 +232,35 @@ export function MainToolbar({
           </div>
         </div>
       )}
-      {tool === 'mindmap' && (
-        <div className="sub-toolbar">
-          <span className="sub-hint">Click to place a mind map</span>
-          <span className="sep" />
-          <button className="text" title="Import a FreeMind (.mm) or OPML file" onClick={onImportMindmap}>
-            <Upload size={15} /> Import
+      {(tool === 'mindmap' || tool === 'text') && (
+        <div className="sub-toolbar mind-menu">
+          <button className="art-option" aria-label="Pictures and files" data-tip="Pictures and files" onClick={onImage}>
+            <MediaArt />
           </button>
+          <span className="sep" />
+          <button className={`art-option${tool === 'text' ? ' active' : ''}`} aria-label="Text" data-tip="Text" data-tip-key="T" aria-pressed={tool === 'text'} onClick={() => setTool('text')}>
+            <TextArt />
+          </button>
+          <span className="sep" />
+          <div className="mind-styles" role="radiogroup" aria-label="Mind map style">
+            {MINDMAP_STYLES.map((s) => (
+              <button
+                key={s}
+                role="radio"
+                aria-checked={tool === 'mindmap' && mindStyle === s}
+                aria-label={`Mind map, style ${s}`}
+                data-tip={`Mind map · style ${s}`}
+                data-tip-key="M"
+                className={`art-option${tool === 'mindmap' && mindStyle === s ? ' active' : ''}`}
+                onClick={() => (setMindStyle(s), setTool('mindmap'))}
+              >
+                <MindStyleArt style={s} />
+              </button>
+            ))}
+            <button className="art-option" aria-label="Import a mind map (.mm, OPML)" data-tip="Import a mind map (.mm, OPML)" onClick={onImportMindmap}>
+              <ImportMapArt />
+            </button>
+          </div>
         </div>
       )}
       {tool === 'frame' && (
@@ -281,24 +305,9 @@ export function MainToolbar({
           <TrayTool label="Shapes" keyHint="S" active={tool === 'shape'} onClick={() => setTool('shape')}>
             <ShapesArt />
           </TrayTool>
-          <MenuButton
-            label="Mind map, text and pictures"
-            tip="Mind map, text and pictures"
-            tipKey="M"
-            className={`tray-tool${tool === 'mindmap' || tool === 'text' ? ' active' : ''}`}
-            button={<MindArt />}
-            align="end"
-          >
-            {(close) => (
-              <div className="menu">
-                <MenuItem icon={Network} label="Mind map" hint="M" onClick={() => (setTool('mindmap'), close())} />
-                <MenuItem icon={Type} label="Text" hint="T" onClick={() => (setTool('text'), close())} />
-                <MenuItem icon={ImageIcon} label="Picture…" onClick={() => (close(), onImage())} />
-                <MenuDivider />
-                <MenuItem icon={Upload} label="Import mind map (.mm, OPML)…" onClick={() => (close(), onImportMindmap())} />
-              </div>
-            )}
-          </MenuButton>
+          <TrayTool label="Mind map, text and pictures" keyHint="M" active={tool === 'mindmap' || tool === 'text'} onClick={() => setTool(tool === 'mindmap' || tool === 'text' ? tool : 'mindmap')}>
+            <MindArt />
+          </TrayTool>
           <TemplatesButton onTemplate={onInsertTemplate} onSticker={onInsertSticker} className="tray-tool" button={<TemplatesArt />} />
         </div>
       </div>
