@@ -1,0 +1,936 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type {
+  BrushElement,
+  ConnectorElement,
+  FrameElement,
+  ShapeElement,
+  ShapeKind,
+  SurfaceElement,
+  TextElement,
+  Viewport,
+} from '../store/types';
+import { useStore, newNote, newBlock, historyBoundary, beginGesture, endGesture } from '../store/store';
+import { elementOps } from '../store/ops';
+import { copyBlock } from '../store/copy';
+import { pageNotes as pageNotesOf } from '../store/pageNotes';
+import { uid } from '../lib/id';
+import { boundsOf, contains, intersects, normRect, simplify, type Rect } from '../lib/geometry';
+import {
+  BrushView,
+  ConnectorView,
+  FrameView,
+  ImageView,
+  NoteView,
+  ShapeView,
+  TextView,
+  connectorPoints,
+  elementBounds,
+} from './elements';
+import { MainToolbar, ElementToolbar, ZoomBar, type Tool } from './Toolbars';
+import { focusBlock } from '../editor/caret';
+import { putFile, fileUrl } from '../store/files';
+import type { DbAttachment } from '../store/types';
+import { PromptDialog, toast } from '../components/ui';
+import { filesToBlocks, normalizeUrl, titleFromUrl } from '../editor/ResourceBlocks';
+import { CanvasZoom } from '../editor/canvasZoom';
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 6;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+type Drag =
+  | { kind: 'pan'; sx: number; sy: number; vx: number; vy: number }
+  | { kind: 'move'; start: [number, number]; snap: Map<string, SurfaceElement>; moved: boolean }
+  | { kind: 'marquee'; start: [number, number]; base: string[] }
+  | { kind: 'resize'; handle: Handle; start: [number, number]; bounds: Rect; snap: Map<string, SurfaceElement>; keepRatio: boolean }
+  | { kind: 'create'; id: string; start: [number, number]; elType: 'shape' | 'frame' }
+  | { kind: 'brush'; id: string; pts: [number, number][] }
+  | { kind: 'connector'; id: string; sourceId?: string }
+  | { kind: 'erase'; ids: Set<string> };
+
+/** clipboard type holding copied canvas elements as JSON */
+export const ELEMENTS_MIME = 'application/x-weave-elements';
+
+/** Put elements on the clipboard: as Weave elements, plus their text for pasting elsewhere. */
+export function writeCopiedElements(data: DataTransfer, els: SurfaceElement[]) {
+  data.setData(ELEMENTS_MIME, JSON.stringify(els));
+  const text = els
+    .map((e) => (e.type === 'shape' || e.type === 'text' ? e.text : e.type === 'frame' ? e.title : ''))
+    .filter((t) => t.trim())
+    .join('\n');
+  data.setData('text/plain', text);
+}
+
+/** Elements copied from a canvas, if that is what the clipboard holds (nothing otherwise). */
+export function readCopiedElements(data: DataTransfer | null | undefined): SurfaceElement[] {
+  const raw = data?.getData(ELEMENTS_MIME);
+  if (!raw) return [];
+  try {
+    const els = JSON.parse(raw);
+    return Array.isArray(els) ? els.filter((e) => e && typeof e.id === 'string' && typeof e.type === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function cloneElements(els: SurfaceElement[], offset: number): SurfaceElement[] {
+  const map = new Map(els.map((e) => [e.id, uid()]));
+  return els.map((e) => {
+    const c = JSON.parse(JSON.stringify(e)) as SurfaceElement;
+    c.id = map.get(e.id)!;
+    c.x += offset;
+    c.y += offset;
+    if (c.type === 'note') c.blocks = c.blocks.map(copyBlock);
+    if (c.type === 'connector') {
+      c.source = c.source.id && map.has(c.source.id) ? { ...c.source, id: map.get(c.source.id) } : { x: c.source.x + offset, y: c.source.y + offset };
+      c.target = c.target.id && map.has(c.target.id) ? { ...c.target, id: map.get(c.target.id) } : { x: c.target.x + offset, y: c.target.y + offset };
+    }
+    return c;
+  });
+}
+
+export function Edgeless({ docId }: { docId: string }) {
+  const elements = useStore((s) => s.docs[docId]?.elements ?? []);
+  const pageOrderKey = useStore((s) => {
+    const d = s.docs[docId];
+    return d ? pageNotesOf(d).map((n) => n.id).join(',') : '';
+  });
+  const savedViewport = useStore.getState().docs[docId]?.viewport;
+  const byId = useMemo(() => new Map(elements.map((e) => [e.id, e])), [elements]);
+  const ops = useMemo(() => elementOps(docId), [docId]);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [vp, setVp] = useState<Viewport>(savedViewport ?? { x: 0, y: 0, zoom: 1 });
+  const vpRef = useRef(vp);
+  // zoom for sharp bitmaps (PDF pages), updated once zooming pauses so pages aren't redrawn every frame
+  const [settledZoom, setSettledZoom] = useState(vp.zoom);
+  useEffect(() => {
+    const t = setTimeout(() => setSettledZoom(vp.zoom), 250);
+    return () => clearTimeout(t);
+  }, [vp.zoom]);
+  vpRef.current = vp;
+
+  const [tool, setTool] = useState<Tool>('select');
+  const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
+  const [brush, setBrush] = useState({ color: 'var(--c-ink)', width: 4 });
+  const [selection, setSelection] = useState<string[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [renameFrame, setRenameFrame] = useState<FrameElement | null>(null);
+  const [presenting, setPresenting] = useState<number | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const spaceDown = useRef(false);
+  const lastDown = useRef<{ id: string | null; t: number; x: number; y: number }>({ id: null, t: 0, x: 0, y: 0 });
+
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
+
+  // a gesture cut short (canvas closed mid-drag, pointerup lost) must not keep its undo step open
+  useEffect(() => () => endGesture(docId), [docId]);
+
+  // drop selection entries that no longer exist (undo, delete)
+  useEffect(() => {
+    setSelection((s) => (s.every((id) => byId.has(id)) ? s : s.filter((id) => byId.has(id))));
+    if (editing && !byId.has(editing)) setEditing(null);
+  }, [byId, editing]);
+
+  /* ---------- viewport ---------- */
+
+  const toModel = useCallback((cx: number, cy: number): [number, number] => {
+    const r = containerRef.current!.getBoundingClientRect();
+    const v = vpRef.current;
+    return [(cx - r.left - v.x) / v.zoom, (cy - r.top - v.y) / v.zoom];
+  }, []);
+
+  const fitTo = useCallback((rect: Rect | null, pad = 80, maxZoom = 1) => {
+    const c = containerRef.current;
+    if (!c || !rect) return;
+    const cw = c.clientWidth;
+    const ch = c.clientHeight;
+    const zoom = clampZoom(Math.min((cw - pad * 2) / Math.max(rect.w, 1), (ch - pad * 2) / Math.max(rect.h, 1), maxZoom));
+    setVp({ zoom, x: cw / 2 - (rect.x + rect.w / 2) * zoom, y: ch / 2 - (rect.y + rect.h / 2) * zoom });
+  }, []);
+
+  const contentBounds = useCallback(
+    () => boundsOf(elementsRef.current.map((e) => elementBounds(e, new Map(elementsRef.current.map((x) => [x.id, x]))))),
+    [],
+  );
+
+  useLayoutEffect(() => {
+    if (savedViewport) return;
+    fitTo(contentBounds());
+    // notes report their real height via ResizeObserver after mount; refit once measured
+    const t = setTimeout(() => fitTo(contentBounds()), 80);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      useStore.getState().updateDoc(docId, (d) => void (d.viewport = vp), { history: false, touch: false });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [vp, docId]);
+
+  const zoomAt = useCallback((factor: number, cx?: number, cy?: number) => {
+    const c = containerRef.current!;
+    const r = c.getBoundingClientRect();
+    const px = cx ?? r.left + r.width / 2;
+    const py = cy ?? r.top + r.height / 2;
+    setVp((v) => {
+      const zoom = clampZoom(v.zoom * factor);
+      const mx = (px - r.left - v.x) / v.zoom;
+      const my = (py - r.top - v.y) / v.zoom;
+      return { zoom, x: px - r.left - mx * zoom, y: py - r.top - my * zoom };
+    });
+  }, []);
+
+  useEffect(() => {
+    const c = containerRef.current!;
+    const onWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.edgeless-ui, .popover')) return;
+      // let a PDF (or, while editing, anything scrollable) inside a note scroll until it reaches its end
+      const note = target.closest('.el-note');
+      if (note && !e.ctrlKey && !e.metaKey && canScrollWithin(target, note, e.deltaX, e.deltaY)) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      else setVp((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }));
+    };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
+
+  /* ---------- editing ---------- */
+
+  const stopEditing = useCallback(() => {
+    setEditing((id) => {
+      if (id) {
+        const el = useStore.getState().docs[docId]?.elements.find((e) => e.id === id);
+        if (el?.type === 'text' && !el.text.trim()) setTimeout(() => ops.remove([id]), 0);
+      }
+      return null;
+    });
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    window.getSelection()?.removeAllRanges();
+  }, [docId, ops]);
+
+  const startEditing = useCallback((el: SurfaceElement) => {
+    if (el.type === 'note') {
+      setEditing(el.id);
+      setSelection([el.id]);
+      const last = el.blocks[el.blocks.length - 1];
+      if (last) focusBlock(last.id, 'end');
+    } else if (el.type === 'shape' || el.type === 'text') {
+      setEditing(el.id);
+      setSelection([el.id]);
+    } else if (el.type === 'frame') {
+      setRenameFrame(el);
+    }
+  }, []);
+
+  /* ---------- hit testing ---------- */
+
+  const idAtPoint = (cx: number, cy: number, exclude: string[] = []) => {
+    for (const n of document.elementsFromPoint(cx, cy)) {
+      const id = (n as HTMLElement).closest?.('[data-el-id]')?.getAttribute('data-el-id');
+      if (id && !exclude.includes(id) && byIdRef.current.get(id)?.type !== 'connector') return id;
+    }
+    return null;
+  };
+  const byIdRef = useRef(byId);
+  byIdRef.current = byId;
+
+  /* ---------- pointer interactions ---------- */
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button === 2) return;
+    const target = e.target as HTMLElement;
+    // portals (dialogs, popovers) bubble through the React tree; ignore anything outside the canvas DOM
+    if (!containerRef.current?.contains(target) || target.closest('.edgeless-ui')) return;
+    if (presenting !== null) return;
+    if (editing && target.closest(`[data-el-id="${editing}"]`)) return;
+    if (editing) stopEditing();
+    // suppress the compatibility mousedown so it doesn't move focus to <body> right after
+    // we focus a note/text we're about to edit (and so canvas drags never select page text)
+    e.preventDefault();
+
+    const p = toModel(e.clientX, e.clientY);
+    const v = vpRef.current;
+
+    if (e.button === 1 || tool === 'hand' || spaceDown.current) {
+      drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y };
+    } else if (tool === 'select') {
+      const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as Handle | undefined;
+      if (handle) {
+        const sel = selectionRef.current.map((id) => byId.get(id)!).filter(Boolean);
+        const bounds = boundsOf(sel.map((s) => elementBounds(s, byId)));
+        if (bounds) {
+          beginGesture(docId);
+          drag.current = {
+            kind: 'resize',
+            handle,
+            start: p,
+            bounds,
+            snap: new Map(sel.map((s) => [s.id, s])),
+            keepRatio: e.shiftKey || sel.some((s) => s.type === 'image' || s.type === 'text'),
+          };
+        }
+      } else {
+        const id = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+        const now = Date.now();
+        const isDouble =
+          now - lastDown.current.t < 380 &&
+          lastDown.current.id === id &&
+          Math.hypot(e.clientX - lastDown.current.x, e.clientY - lastDown.current.y) < 6;
+        lastDown.current = { id, t: now, x: e.clientX, y: e.clientY };
+        if (isDouble) {
+          if (id) startEditing(byId.get(id)!);
+          else createText(p);
+          return;
+        }
+        if (id) {
+          let sel = selectionRef.current;
+          if (e.shiftKey) sel = sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id];
+          else if (!sel.includes(id)) sel = [id];
+          setSelection(sel);
+          // moving a frame carries everything inside it
+          const moving = new Set(sel);
+          for (const sid of sel) {
+            const s = byId.get(sid);
+            if (s?.type === 'frame')
+              for (const o of elements) if (o.id !== s.id && contains(s, elementBounds(o, byId))) moving.add(o.id);
+          }
+          beginGesture(docId);
+          drag.current = {
+            kind: 'move',
+            start: p,
+            snap: new Map([...moving].map((mid) => [mid, byId.get(mid)!]).filter(([, el]) => el) as [string, SurfaceElement][]),
+            moved: false,
+          };
+        } else {
+          if (!e.shiftKey) setSelection([]);
+          drag.current = { kind: 'marquee', start: p, base: e.shiftKey ? selectionRef.current : [] };
+        }
+      }
+    } else if (tool === 'note') {
+      const note = newNote([newBlock()], { x: p[0] - 180, y: p[1] - 24, w: 360, h: 60, inPage: false, background: 'var(--note-yellow)' });
+      ops.add(note);
+      setTool('select');
+      setSelection([note.id]);
+      setEditing(note.id);
+      focusBlock(note.blocks[0].id, 'start');
+      return;
+    } else if (tool === 'text') {
+      createText(p);
+      setTool('select');
+      return;
+    } else if (tool === 'shape' || tool === 'frame') {
+      const id = uid();
+      beginGesture(docId);
+      if (tool === 'shape') {
+        const el: ShapeElement = {
+          id,
+          type: 'shape',
+          shape: shapeKind,
+          x: p[0],
+          y: p[1],
+          w: 1,
+          h: 1,
+          fill: 'var(--f-purple)',
+          stroke: 'var(--c-purple)',
+          strokeWidth: 2,
+          text: '',
+          textColor: 'var(--c-ink)',
+          fontSize: 18,
+        };
+        ops.add(el);
+      } else {
+        const count = elements.filter((x) => x.type === 'frame').length;
+        const el: FrameElement = { id, type: 'frame', x: p[0], y: p[1], w: 1, h: 1, title: `Frame ${count + 1}`, background: 'var(--frame-bg)' };
+        useStore.getState().updateDoc(docId, (d) => void d.elements.unshift(el));
+      }
+      drag.current = { kind: 'create', id, start: p, elType: tool };
+    } else if (tool === 'brush') {
+      const id = uid();
+      const el: BrushElement = { id, type: 'brush', x: p[0], y: p[1], w: 1, h: 1, points: [[0, 0]], color: brush.color, width: brush.width };
+      beginGesture(docId);
+      ops.add(el);
+      drag.current = { kind: 'brush', id, pts: [p] };
+    } else if (tool === 'connector') {
+      const id = uid();
+      const sourceId = idAtPoint(e.clientX, e.clientY) ?? undefined;
+      const el: ConnectorElement = {
+        id,
+        type: 'connector',
+        x: p[0],
+        y: p[1],
+        w: 1,
+        h: 1,
+        source: { id: sourceId, x: p[0], y: p[1] },
+        target: { x: p[0], y: p[1] },
+        stroke: 'var(--c-ink)',
+        strokeWidth: 2,
+        curved: true,
+        arrow: true,
+      };
+      beginGesture(docId);
+      ops.add(el);
+      drag.current = { kind: 'connector', id, sourceId };
+    } else if (tool === 'eraser') {
+      drag.current = { kind: 'erase', ids: new Set() };
+      eraseAt(e.clientX, e.clientY);
+    }
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp, { once: true });
+  };
+
+  const eraseAt = (cx: number, cy: number) => {
+    const d = drag.current;
+    if (d?.kind !== 'erase') return;
+    for (const n of document.elementsFromPoint(cx, cy)) {
+      const id = (n as HTMLElement).closest?.('[data-el-id]')?.getAttribute('data-el-id');
+      const el = id ? byIdRef.current.get(id) : undefined;
+      if (el && el.type !== 'note' && el.type !== 'frame' && !d.ids.has(el.id)) {
+        d.ids.add(el.id);
+        setHidden(new Set(d.ids));
+      }
+    }
+  };
+
+  const createText = (p: [number, number]) => {
+    const el: TextElement = { id: uid(), type: 'text', x: p[0], y: p[1] - 16, w: 40, h: 32, text: '', color: 'var(--c-ink)', fontSize: 24 };
+    ops.add(el);
+    setSelection([el.id]);
+    setEditing(el.id);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const p = toModel(e.clientX, e.clientY);
+    const update = useStore.getState().updateDoc;
+    switch (d.kind) {
+      case 'pan':
+        setVp((v) => ({ ...v, x: d.vx + e.clientX - d.sx, y: d.vy + e.clientY - d.sy }));
+        break;
+      case 'move': {
+        const dx = p[0] - d.start[0];
+        const dy = p[1] - d.start[1];
+        if (!d.moved && Math.hypot(dx, dy) * vpRef.current.zoom < 3) return;
+        d.moved = true;
+        update(docId, (doc) => {
+          for (const el of doc.elements) {
+            const s = d.snap.get(el.id);
+            if (!s) continue;
+            el.x = s.x + dx;
+            el.y = s.y + dy;
+            if (el.type === 'connector' && s.type === 'connector') {
+              if (!el.source.id) el.source = { x: s.source.x + dx, y: s.source.y + dy };
+              if (!el.target.id) el.target = { x: s.target.x + dx, y: s.target.y + dy };
+            }
+          }
+        });
+        break;
+      }
+      case 'marquee': {
+        const r = normRect(d.start[0], d.start[1], p[0], p[1]);
+        setMarquee(r);
+        const hits = elementsRef.current
+          .filter((el) => {
+            const b = elementBounds(el, byIdRef.current);
+            return el.type === 'frame' ? contains(r, b) : intersects(r, b);
+          })
+          .map((el) => el.id);
+        setSelection([...new Set([...d.base, ...hits])]);
+        break;
+      }
+      case 'resize': {
+        const { bounds: b, handle } = d;
+        let dx = p[0] - d.start[0];
+        let dy = p[1] - d.start[1];
+        let { x, y, w, h } = b;
+        if (handle.includes('e')) w = b.w + dx;
+        if (handle.includes('w')) (w = b.w - dx), (x = b.x + dx);
+        if (handle.includes('s')) h = b.h + dy;
+        if (handle.includes('n')) (h = b.h - dy), (y = b.y + dy);
+        if (d.keepRatio && handle.length === 2) {
+          const ratio = b.w / Math.max(1, b.h);
+          if (w / ratio > h) h = w / ratio;
+          else w = h * ratio;
+          if (handle.includes('w')) x = b.x + b.w - w;
+          if (handle.includes('n')) y = b.y + b.h - h;
+        }
+        w = Math.max(16, w);
+        h = Math.max(16, h);
+        const sx = w / Math.max(1, b.w);
+        const sy = h / Math.max(1, b.h);
+        update(docId, (doc) => {
+          for (const el of doc.elements) {
+            const s = d.snap.get(el.id);
+            if (!s) continue;
+            el.x = x + (s.x - b.x) * sx;
+            el.y = y + (s.y - b.y) * sy;
+            el.w = s.w * sx;
+            if (el.type !== 'note') el.h = s.h * sy;
+            if (el.type === 'brush' && s.type === 'brush') el.points = s.points.map(([px, py]) => [px * sx, py * sy]);
+            if (el.type === 'text' && s.type === 'text') el.fontSize = Math.max(8, Math.round(s.fontSize * sy));
+            if (el.type === 'connector' && s.type === 'connector') {
+              if (!el.source.id) el.source = { x: x + (s.source.x - b.x) * sx, y: y + (s.source.y - b.y) * sy };
+              if (!el.target.id) el.target = { x: x + (s.target.x - b.x) * sx, y: y + (s.target.y - b.y) * sy };
+            }
+          }
+        });
+        break;
+      }
+      case 'create': {
+        const r = normRect(d.start[0], d.start[1], p[0], p[1]);
+        ops.patch(d.id, r);
+        break;
+      }
+      case 'brush': {
+        d.pts.push(p);
+        const xs = d.pts.map((q) => q[0]);
+        const ys = d.pts.map((q) => q[1]);
+        const minX = Math.min(...xs);
+        const minY = Math.min(...ys);
+        ops.patch(d.id, {
+          x: minX,
+          y: minY,
+          w: Math.max(...xs) - minX,
+          h: Math.max(...ys) - minY,
+          points: d.pts.map(([px, py]) => [px - minX, py - minY] as [number, number]),
+        } as Partial<BrushElement>);
+        break;
+      }
+      case 'connector': {
+        const targetId = idAtPoint(e.clientX, e.clientY, [d.id, d.sourceId ?? '']);
+        ops.patch(d.id, { target: { id: targetId ?? undefined, x: p[0], y: p[1] } } as Partial<ConnectorElement>);
+        break;
+      }
+      case 'erase':
+        eraseAt(e.clientX, e.clientY);
+        break;
+    }
+  };
+
+  const onPointerUp = () => {
+    window.removeEventListener('pointermove', onPointerMove);
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    // the clean-up below (snapping a tiny shape to its default size, simplifying a stroke) still
+    // belongs to the gesture's undo step; it ends right after
+    queueMicrotask(() => endGesture(docId));
+    // the element toolbar is hidden while dragging (drag is a ref): re-render so it shows again,
+    // also after a plain click that selected something without moving it
+    rerender();
+    const cur = useStore.getState().docs[docId]?.elements.find((x) => 'id' in d && x.id === (d as { id?: string }).id);
+    if (d.kind === 'marquee') setMarquee(null);
+    if (d.kind === 'create' && cur) {
+      if (cur.w < 8 || cur.h < 8) {
+        const [w, h] = d.elType === 'frame' ? [800, 480] : [160, 100];
+        ops.patch(cur.id, { x: d.start[0] - w / 2, y: d.start[1] - h / 2, w, h }, false);
+      }
+      setSelection([cur.id]);
+      setTool('select');
+    }
+    if (d.kind === 'brush' && cur?.type === 'brush') {
+      ops.patch(cur.id, { points: simplify(cur.points) } as Partial<BrushElement>, false);
+    }
+    if (d.kind === 'connector' && cur?.type === 'connector') {
+      const len = Math.hypot(cur.target.x - cur.source.x, cur.target.y - cur.source.y);
+      if (!cur.target.id && len < 8) ops.remove([cur.id]);
+      else {
+        setSelection([cur.id]);
+        setTool('select');
+      }
+    }
+    if (d.kind === 'erase' && d.ids.size) {
+      ops.remove([...d.ids]);
+      setHidden(new Set());
+    }
+  };
+
+  /* ---------- keyboard ---------- */
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const inField = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+      if (e.key === 'Escape') {
+        if (presenting !== null) return setPresenting(null);
+        if (editing) return stopEditing();
+        setSelection([]);
+        setTool('select');
+        return;
+      }
+      if (inField) return;
+      if (e.code === 'Space' && !spaceDown.current) {
+        spaceDown.current = true;
+        containerRef.current?.classList.add('panning');
+        e.preventDefault();
+        return;
+      }
+      if (presenting !== null) {
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) setPresenting((i) => (i ?? 0) + 1);
+        if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) setPresenting((i) => Math.max(0, (i ?? 0) - 1));
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      const sel = selectionRef.current;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) {
+        e.preventDefault();
+        ops.remove(sel);
+        setSelection([]);
+      } else if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setSelection(elementsRef.current.map((x) => x.id));
+      } else if (mod && e.key.toLowerCase() === 'd' && sel.length) {
+        e.preventDefault();
+        const copies = cloneElements(elementsRef.current.filter((x) => sel.includes(x.id)), 24);
+        useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
+        setSelection(copies.map((c) => c.id));
+      } else if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x')) {
+        // handled by the copy / cut listeners below, which put the elements on the real clipboard
+      } else if (mod && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        zoomAt(1.2);
+      } else if (mod && e.key === '-') {
+        e.preventDefault();
+        zoomAt(1 / 1.2);
+      } else if (mod && e.key === '0') {
+        e.preventDefault();
+        setVp((v) => ({ ...v, zoom: 1 }));
+      } else if (e.shiftKey && e.key === '!') {
+        fitTo(contentBounds());
+      } else if (e.key === ']' && sel.length) {
+        ops.reorder(sel, mod ? 'front' : 'forward');
+      } else if (e.key === '[' && sel.length) {
+        ops.reorder(sel, mod ? 'back' : 'backward');
+      } else if (e.key.startsWith('Arrow') && sel.length) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        useStore.getState().updateDoc(docId, (d) => {
+          for (const el of d.elements)
+            if (sel.includes(el.id)) {
+              el.x += dx;
+              el.y += dy;
+            }
+        });
+      } else if (!mod && !e.altKey) {
+        const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame' };
+        const next = map[e.key.toLowerCase()];
+        if (next) setTool(next);
+        if (e.key === 'Enter' && sel.length === 1) {
+          const el = byIdRef.current.get(sel[0]);
+          if (el) {
+            e.preventDefault();
+            startEditing(el);
+          }
+        }
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spaceDown.current = false;
+        containerRef.current?.classList.remove('panning');
+      }
+    };
+    const paste = async (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName)) return;
+      const c = containerRef.current!;
+      const [mx, my] = toModel(c.getBoundingClientRect().left + c.clientWidth / 2, c.getBoundingClientRect().top + c.clientHeight / 2);
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length) {
+        e.preventDefault();
+        await addFiles(files, mx, my);
+        return;
+      }
+      // canvas elements only when the clipboard still holds the ones copied here; text, a link or an
+      // image copied anywhere since replaces them
+      const copied = readCopiedElements(e.clipboardData);
+      if (copied.length) {
+        e.preventDefault();
+        const b = boundsOf(copied)!;
+        const copies = cloneElements(copied, 0).map((el) => ({ ...el, x: el.x - b.x - b.w / 2 + mx, y: el.y - b.y - b.h / 2 + my }));
+        for (const cp of copies) {
+          if (cp.type === 'connector') {
+            const ox = mx - b.x - b.w / 2;
+            const oy = my - b.y - b.h / 2;
+            if (!cp.source.id) cp.source = { x: cp.source.x + ox, y: cp.source.y + oy };
+            if (!cp.target.id) cp.target = { x: cp.target.x + ox, y: cp.target.y + oy };
+          }
+        }
+        useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
+        setSelection(copies.map((x) => x.id));
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain');
+      // a pasted web address becomes a bookmark card
+      const url = text && /^\s*https?:\/\/\S+\s*$/i.test(text) ? normalizeUrl(text) : null;
+      if (url) {
+        e.preventDefault();
+        addNote([newBlock('bookmark', '', { url, caption: titleFromUrl(url) })], mx, my, 420);
+        return;
+      }
+      if (text?.trim()) {
+        e.preventDefault();
+        const el: TextElement = { id: uid(), type: 'text', x: mx, y: my, w: 100, h: 30, text, color: 'var(--c-ink)', fontSize: 20 };
+        ops.add(el);
+        setSelection([el.id]);
+      }
+    };
+    /** ⌘C / ⌘X with elements selected (and no text field or text selection in play) */
+    const copyOrCut = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName) || !window.getSelection()?.isCollapsed) return;
+      const sel = selectionRef.current;
+      if (!sel.length || !e.clipboardData) return;
+      e.preventDefault();
+      writeCopiedElements(e.clipboardData, elementsRef.current.filter((x) => sel.includes(x.id)));
+      if (e.type === 'cut') {
+        ops.remove(sel);
+        setSelection([]);
+      }
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('paste', paste);
+    window.addEventListener('copy', copyOrCut);
+    window.addEventListener('cut', copyOrCut);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('paste', paste);
+      window.removeEventListener('copy', copyOrCut);
+      window.removeEventListener('cut', copyOrCut);
+    };
+  }, [docId, editing, presenting, ops, stopEditing, startEditing, zoomAt, fitTo, contentBounds, toModel]);
+
+  const addImage = async (file: File, mx: number, my: number) => {
+    // the bytes go to the file store; the element only references them
+    let stored: DbAttachment;
+    try {
+      stored = await putFile(file);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : `Couldn’t add “${file.name}”`);
+      return;
+    }
+    const url = await fileUrl(stored.id);
+    if (!url) return;
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 600 / Math.max(img.width, img.height));
+      const w = img.width * scale;
+      const h = img.height * scale;
+      const id = uid();
+      ops.add({ id, type: 'image', x: mx - w / 2, y: my - h / 2, w, h, src: '', file: stored });
+      setSelection([id]);
+    };
+    img.src = url;
+  };
+
+  /** A note holding the given blocks, centred on (mx, my) and selected. */
+  const addNote = (blocks: ReturnType<typeof newBlock>[], mx: number, my: number, w: number) => {
+    const note = newNote(blocks, { x: mx - w / 2, y: my - 40, w, h: 80, inPage: false });
+    ops.add(note);
+    setSelection([note.id]);
+  };
+
+  /** Dropped or pasted files: images become canvas images; PDFs and other files go in a note. */
+  const addFiles = async (files: File[], mx: number, my: number) => {
+    const images = files.filter((f) => f.type.startsWith('image/'));
+    const others = files.filter((f) => !f.type.startsWith('image/'));
+    for (const f of images) await addImage(f, mx, my);
+    if (!others.length) return;
+    const blocks = await filesToBlocks(others);
+    if (!blocks.length) return;
+    historyBoundary(docId);
+    addNote(blocks, mx, my, blocks.some((b) => b.view === 'preview') ? 600 : 420);
+  };
+
+  /* ---------- presentation ---------- */
+
+  const frames = elements.filter((e): e is FrameElement => e.type === 'frame');
+  const vpBeforePresent = useRef<Viewport | null>(null);
+  useEffect(() => {
+    if (presenting === null) {
+      if (vpBeforePresent.current) setVp(vpBeforePresent.current);
+      vpBeforePresent.current = null;
+      return;
+    }
+    if (!vpBeforePresent.current) vpBeforePresent.current = vpRef.current;
+    if (!frames.length) {
+      toast('Add a frame to present');
+      setPresenting(null);
+      return;
+    }
+    if (presenting >= frames.length) {
+      setPresenting(null);
+      return;
+    }
+    fitTo(frames[presenting], 24, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenting]);
+
+  /* ---------- render ---------- */
+
+  const selected = selection.map((id) => byId.get(id)).filter(Boolean) as SurfaceElement[];
+  const selBounds = boundsOf(selected.map((s) => elementBounds(s, byId)));
+  const screen = (r: Rect) => ({ left: r.x * vp.zoom + vp.x, top: r.y * vp.zoom + vp.y, width: r.w * vp.zoom, height: r.h * vp.zoom });
+  // the page-number badges follow page order, which z-order changes don't affect (and which can
+  // change on its own, without any element changing)
+  const pageNotes = pageOrderKey ? pageOrderKey.split(',') : [];
+  const onlyConnectors = selected.length > 0 && selected.every((s) => s.type === 'connector');
+  const handles: Handle[] =
+    selected.length === 1 && selected[0].type === 'note'
+      ? ['e', 'w']
+      : selected.length === 1 && selected[0].type === 'text'
+        ? ['nw', 'ne', 'se', 'sw']
+        : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+  const ordered = [...elements.filter((e) => e.type === 'frame'), ...elements.filter((e) => e.type !== 'frame')];
+
+  return (
+    <div
+      ref={containerRef}
+      className={`edgeless tool-${tool}${presenting !== null ? ' presenting' : ''}`}
+      onPointerDown={onPointerDown}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        // a block inside the note being edited already took it
+        if (e.defaultPrevented) return;
+        const files = Array.from(e.dataTransfer.files);
+        if (!files.length) return;
+        e.preventDefault();
+        const [mx, my] = toModel(e.clientX, e.clientY);
+        void addFiles(files, mx, my);
+      }}
+      style={{
+        backgroundSize: `${24 * vp.zoom}px ${24 * vp.zoom}px`,
+        backgroundPosition: `${vp.x}px ${vp.y}px`,
+      }}
+    >
+      <CanvasZoom.Provider value={settledZoom}>
+      <div className="edgeless-layer" style={{ transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.zoom})` }}>
+        {ordered.map((el) => {
+          if (hidden.has(el.id)) return null;
+          const common = { docId, editing: editing === el.id, onDoneEditing: stopEditing };
+          switch (el.type) {
+            case 'note':
+              return <NoteView key={el.id} el={el} {...common} pageIndex={el.inPage ? pageNotes.indexOf(el.id) : undefined} />;
+            case 'shape':
+              return <ShapeView key={el.id} el={el} {...common} />;
+            case 'text':
+              return <TextView key={el.id} el={el} {...common} />;
+            case 'brush':
+              return <BrushView key={el.id} el={el} {...common} />;
+            case 'frame':
+              return <FrameView key={el.id} el={el} {...common} />;
+            case 'image':
+              return <ImageView key={el.id} el={el} {...common} />;
+            case 'connector':
+              return <ConnectorView key={el.id} el={el} points={connectorPoints(el, byId)} selected={selection.includes(el.id)} />;
+          }
+        })}
+      </div>
+      </CanvasZoom.Provider>
+
+      {selBounds && presenting === null && (
+        <div className={`selection-box${editing ? ' editing' : ''}`} style={screen(selBounds)}>
+          {!editing &&
+            !onlyConnectors &&
+            handles.map((h) => <div key={h} className={`handle h-${h}`} data-handle={h} />)}
+        </div>
+      )}
+      {selected.length > 1 &&
+        presenting === null &&
+        selected.map((s) => <div key={s.id} className="selection-outline" style={screen(elementBounds(s, byId))} />)}
+      {marquee && <div className="marquee" style={screen(marquee)} />}
+
+      {presenting === null && (
+        <>
+          {selBounds && !editing && drag.current?.kind !== 'move' && (
+            <ElementToolbar
+              docId={docId}
+              selected={selected}
+              anchor={screen(selBounds)}
+              onDelete={() => {
+                ops.remove(selection);
+                setSelection([]);
+              }}
+              onDuplicate={() => {
+                const copies = cloneElements(selected, 24);
+                useStore.getState().updateDoc(docId, (d) => void d.elements.push(...copies));
+                setSelection(copies.map((c) => c.id));
+              }}
+              onRename={(f) => setRenameFrame(f)}
+            />
+          )}
+          <MainToolbar
+            tool={tool}
+            setTool={setTool}
+            shapeKind={shapeKind}
+            setShapeKind={setShapeKind}
+            brush={brush}
+            setBrush={setBrush}
+          />
+          <ZoomBar
+            zoom={vp.zoom}
+            onZoom={(f) => zoomAt(f)}
+            onReset={() => zoomAt(1 / vp.zoom)}
+            onFit={() => fitTo(contentBounds())}
+            onPresent={frames.length ? () => setPresenting(0) : undefined}
+          />
+        </>
+      )}
+      {presenting !== null && (
+        <div className="present-bar edgeless-ui">
+          <button className="btn sm" onClick={() => setPresenting((i) => Math.max(0, (i ?? 0) - 1))}>
+            ‹ Prev
+          </button>
+          <span>
+            {frames[presenting]?.title} · {presenting + 1}/{frames.length}
+          </span>
+          <button className="btn sm" onClick={() => setPresenting((i) => (i ?? 0) + 1)}>
+            Next ›
+          </button>
+          <button className="btn sm" onClick={() => setPresenting(null)}>
+            Exit
+          </button>
+        </div>
+      )}
+      {renameFrame && (
+        <PromptDialog
+          title="Rename frame"
+          initial={renameFrame.title}
+          onSubmit={(v) => ops.patch(renameFrame.id, { title: v } as Partial<FrameElement>)}
+          onClose={() => setRenameFrame(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Whether a wheel over `start` would scroll something between it and `stop` (so the canvas shouldn't pan). */
+function canScrollWithin(start: HTMLElement, stop: Element, dx: number, dy: number): boolean {
+  for (let n: HTMLElement | null = start; n && n !== stop; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    if (s.pointerEvents === 'none') continue;
+    if (dy && /auto|scroll/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1)
+      if (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1) return true;
+    if (dx && /auto|scroll/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 1)
+      if (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1) return true;
+  }
+  return false;
+}
