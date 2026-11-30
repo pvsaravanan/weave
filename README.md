@@ -112,4 +112,4 @@ previous doc states structurally shared.
 
 ## License
 
-No license file is included yet. Choose one before distributing.
+Licensed under the [Apache License 2.0](LICENSE).
