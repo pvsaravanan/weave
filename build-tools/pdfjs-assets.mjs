@@ -1,5 +1,6 @@
 import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, normalize, sep } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, normalize, sep } from 'node:path';
 
 /**
  * pdf.js loads fonts that PDFs reference without embedding, CJK character maps, image decoders
@@ -8,7 +9,8 @@ import { join, normalize, sep } from 'node:path';
  * @returns {import('vite').Plugin}
  */
 export function pdfjsAssets() {
-  const root = join(process.cwd(), 'node_modules/pdfjs-dist');
+  // resolved like an import, so it works wherever the package manager installed it (e.g. hoisted to the workspace root)
+  const root = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
   const dirs = ['standard_fonts', 'cmaps', 'wasm', 'iccs'];
   /** @type {Record<string, string>} */
   const TYPES = { wasm: 'application/wasm', js: 'text/javascript' };
