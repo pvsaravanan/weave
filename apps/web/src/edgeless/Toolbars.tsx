@@ -12,11 +12,13 @@ import {
   LayoutGrid,
   Group as GroupIcon,
   Ungroup,
+  ArrowLeftRight,
+  CornerDownRight,
+  MoveUpRight,
   Lock,
   Unlock,
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   BringToFront,
   Circle,
   Copy,
@@ -43,7 +45,8 @@ import {
   Pencil,
   RectangleHorizontal,
 } from 'lucide-react';
-import type { ConnectorElement, FrameElement, GroupElement, ShapeElement, ShapeKind, SurfaceElement } from '@weave/model/types';
+import { CONNECTOR_CAPS, type ConnectorCap, type ConnectorElement, type ConnectorMode, type FrameElement, type GroupElement, type LineStyle, type ShapeElement, type ShapeKind, type SurfaceElement } from '@weave/model/types';
+import { connectorCaps, connectorMode } from './elements';
 import { useStore } from '@weave/store/store';
 import { elementOps, pageNotes } from '@weave/store/ops';
 import { FILLS, INK, NOTE_BG } from './colors';
@@ -88,6 +91,8 @@ export function MainToolbar({
   setShapeKind,
   brush,
   setBrush,
+  connectorMode,
+  setConnectorMode,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -95,6 +100,8 @@ export function MainToolbar({
   setShapeKind: (k: ShapeKind) => void;
   brush: { color: string; width: number };
   setBrush: (b: { color: string; width: number }) => void;
+  connectorMode: ConnectorMode;
+  setConnectorMode: (m: ConnectorMode) => void;
 }) {
   return (
     <div className="edgeless-ui main-toolbar-wrap">
@@ -118,6 +125,15 @@ export function MainToolbar({
           {INK.map((c) => (
             <button key={c} className={brush.color === c ? 'active' : ''} onClick={() => setBrush({ ...brush, color: c })}>
               <span className="swatch" style={{ background: c }} />
+            </button>
+          ))}
+        </div>
+      )}
+      {tool === 'connector' && (
+        <div className="sub-toolbar">
+          {CONNECTOR_MODES.map((m) => (
+            <button key={m.mode} title={m.label} className={connectorMode === m.mode ? 'active' : ''} onClick={() => setConnectorMode(m.mode)}>
+              <m.icon size={18} />
             </button>
           ))}
         </div>
@@ -213,6 +229,136 @@ function ColorButton({ label, value, colors, onPick, ring }: { label: string; va
   );
 }
 
+const CONNECTOR_MODES: { mode: ConnectorMode; label: string; icon: React.ComponentType<{ size?: number | string }> }[] = [
+  { mode: 'straight', label: 'Straight', icon: MoveUpRight },
+  { mode: 'curve', label: 'Curved', icon: Spline },
+  { mode: 'elbow', label: 'Elbowed', icon: CornerDownRight },
+];
+
+/** A small picture of an end style, pointing right. */
+function CapIcon({ cap, flip }: { cap: ConnectorCap; flip?: boolean }) {
+  const t = flip ? 'scale(-1,1) translate(-24,0)' : undefined;
+  return (
+    <svg width="24" height="16" viewBox="0 0 24 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <g transform={t}>
+        <path d={cap === 'none' ? 'M3 8 H21' : 'M3 8 H17'} />
+        {cap === 'arrow' && <path d="M15 4 L21 8 L15 12" />}
+        {cap === 'triangle' && <path d="M15 4 L21 8 L15 12 Z" fill="currentColor" />}
+        {cap === 'circle' && <circle cx="18" cy="8" r="3" fill="currentColor" />}
+        {cap === 'diamond' && <path d="M14 8 L17.5 4.5 L21 8 L17.5 11.5 Z" fill="currentColor" />}
+      </g>
+    </svg>
+  );
+}
+
+function ConnectorControls({
+  first,
+  patchAll,
+  onLabel,
+  single,
+}: {
+  first: ConnectorElement;
+  patchAll: (p: Record<string, unknown>) => void;
+  onLabel: () => void;
+  single: boolean;
+}) {
+  const mode = connectorMode(first);
+  const [startCap, endCap] = connectorCaps(first);
+  const capMenu = (which: 'startStyle' | 'endStyle', value: ConnectorCap) => (
+    <MenuButton title={which === 'startStyle' ? 'Start' : 'End'} className="tb-btn" button={<CapIcon cap={value} flip={which === 'startStyle'} />}>
+      {(close) => (
+        <div className="menu cap-menu">
+          <div className="menu-title">{which === 'startStyle' ? 'Start' : 'End'}</div>
+          {CONNECTOR_CAPS.map((c) => (
+            <button key={c} className={`cap-option${value === c ? ' active' : ''}`} title={c} aria-label={c} onClick={() => (patchAll({ [which]: c }), close())}>
+              <CapIcon cap={c} flip={which === 'startStyle'} />
+            </button>
+          ))}
+        </div>
+      )}
+    </MenuButton>
+  );
+  return (
+    <>
+      <div className="tb-segmented" role="radiogroup" aria-label="Line">
+        {CONNECTOR_MODES.map((m) => (
+          <button key={m.mode} role="radio" aria-checked={mode === m.mode} className={`tb-btn${mode === m.mode ? ' active' : ''}`} title={m.label} onClick={() => patchAll({ mode: m.mode })}>
+            <m.icon size={16} />
+          </button>
+        ))}
+      </div>
+      {capMenu('startStyle', startCap)}
+      <button className="tb-btn" title="Swap ends" aria-label="Swap ends" onClick={() => patchAll({ startStyle: endCap, endStyle: startCap })}>
+        <ArrowLeftRight size={16} />
+      </button>
+      {capMenu('endStyle', endCap)}
+      <ColorButton label="Color" value={first.stroke} colors={INK} onPick={(c) => patchAll({ stroke: c })} />
+      <LineStyleButton value={first.lineStyle} width={first.strokeWidth} widths={[1, 2, 3, 4, 6]} onStyle={(s) => patchAll({ lineStyle: s })} onWidth={(w) => patchAll({ strokeWidth: w })} />
+      {single && (
+        <button className="tb-btn" title="Label (double-click the line)" aria-label="Label" onClick={onLabel}>
+          <Type size={16} />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Line style and width in one menu. */
+export function LineStyleButton({
+  value,
+  width,
+  widths,
+  onStyle,
+  onWidth,
+}: {
+  value?: LineStyle;
+  width: number;
+  widths: number[];
+  onStyle: (s: LineStyle | undefined) => void;
+  onWidth: (w: number) => void;
+}) {
+  const styles: { s: LineStyle; label: string; dash?: string }[] = [
+    { s: 'solid', label: 'Solid' },
+    { s: 'dash', label: 'Dashed', dash: '5 4' },
+    { s: 'dot', label: 'Dotted', dash: '0 4' },
+  ];
+  const current = value ?? 'solid';
+  return (
+    <MenuButton
+      title="Line"
+      className="tb-btn"
+      button={
+        <svg width="20" height="16" viewBox="0 0 20 16">
+          <line x1="2" y1="8" x2="18" y2="8" stroke="currentColor" strokeWidth={Math.min(4, Math.max(1.5, width))} strokeLinecap="round" strokeDasharray={styles.find((x) => x.s === current)?.dash} />
+        </svg>
+      }
+    >
+      {(close) => (
+        <div className="menu line-menu">
+          <div className="menu-title">Style</div>
+          <div className="line-row">
+            {styles.map((x) => (
+              <button key={x.s} className={`line-option${current === x.s ? ' active' : ''}`} title={x.label} aria-label={x.label} onClick={() => (onStyle(x.s === 'solid' ? undefined : x.s), close())}>
+                <svg width="36" height="12" viewBox="0 0 36 12">
+                  <line x1="3" y1="6" x2="33" y2="6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={x.dash} />
+                </svg>
+              </button>
+            ))}
+          </div>
+          <div className="menu-title">Width</div>
+          <div className="line-row">
+            {widths.map((w) => (
+              <button key={w} className={`line-option${width === w ? ' active' : ''}`} title={`${w}px`} onClick={() => (onWidth(w), close())}>
+                <span className="width-dot" style={{ height: Math.max(1, Math.min(w, 10)) }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </MenuButton>
+  );
+}
+
 /** Where an in-page note sits in page mode, with buttons to move it earlier / later there (z-order is separate). */
 function PageSectionButtons({ docId, noteId }: { docId: string; noteId: string }) {
   const order = useStore((s) => {
@@ -250,6 +396,7 @@ export function ElementToolbar({
   onLock,
   onGroup,
   onUngroup,
+  onLabel,
 }: {
   docId: string;
   selected: SurfaceElement[];
@@ -263,6 +410,7 @@ export function ElementToolbar({
   onLock: (locked: boolean) => void;
   onGroup: () => void;
   onUngroup: () => void;
+  onLabel: () => void;
 }) {
   const movable = selected.filter((s) => s.type !== 'connector' && !s.locked);
   const ops = elementOps(docId);
@@ -368,30 +516,7 @@ export function ElementToolbar({
         </>
       )}
       {only === 'connector' && (
-        <>
-          <ColorButton label="Color" value={(first as ConnectorElement).stroke} colors={INK} onPick={(c) => patchAll({ stroke: c })} />
-          <select className="tb-select" value={(first as ConnectorElement).strokeWidth} onChange={(e) => patchAll({ strokeWidth: Number(e.target.value) })}>
-            {[1, 2, 3, 4, 6].map((w) => (
-              <option key={w} value={w}>
-                {w}px
-              </option>
-            ))}
-          </select>
-          <button
-            className={`tb-btn${(first as ConnectorElement).curved ? ' active' : ''}`}
-            title="Curved"
-            onClick={() => patchAll({ curved: !(first as ConnectorElement).curved })}
-          >
-            <Spline size={16} />
-          </button>
-          <button
-            className={`tb-btn${(first as ConnectorElement).arrow ? ' active' : ''}`}
-            title="Arrow head"
-            onClick={() => patchAll({ arrow: !(first as ConnectorElement).arrow })}
-          >
-            <ArrowUpRight size={16} />
-          </button>
-        </>
+        <ConnectorControls first={first as ConnectorElement} patchAll={patchAll} onLabel={onLabel} single={selected.length === 1} />
       )}
       {only === 'note' && (
         <>

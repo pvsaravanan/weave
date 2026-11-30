@@ -1,7 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   BrushElement,
+  ConnectorCap,
   ConnectorElement,
+  ConnectorMode,
+  LineStyle,
   FrameElement,
   ImageElement,
   NoteElement,
@@ -12,6 +15,7 @@ import type {
 import { elementOps } from '@weave/store/ops';
 import { NoteEditor } from '../editor/NoteEditor';
 import { rectEdgePoint, smoothPath, type Rect } from '@weave/core/geometry';
+import { elbowRoute, polylineMidpoint } from '@weave/core/canvas';
 import { safeUrl } from '@weave/core/html';
 import { useFileUrl } from '../components/useFileUrl';
 
@@ -38,65 +42,206 @@ export function connectorPoints(c: ConnectorElement, byId: Map<string, SurfaceEl
   return { sx, sy, tx, ty };
 }
 
-export function connectorBounds(c: ConnectorElement, byId: Map<string, SurfaceElement>): Rect {
+export const connectorMode = (c: ConnectorElement): ConnectorMode => c.mode ?? (c.curved ? 'curve' : 'straight');
+export const connectorCaps = (c: ConnectorElement): [ConnectorCap, ConnectorCap] => [c.startStyle ?? 'none', c.endStyle ?? (c.arrow ? 'arrow' : 'none')];
+
+export interface ConnectorGeometry {
+  /** SVG path in model coordinates */
+  d: string;
+  /** the points it passes through (ends, elbows, curve controls) */
+  pts: [number, number][];
+  start: [number, number];
+  end: [number, number];
+  /** direction (radians) the line points as it arrives at each end */
+  startAngle: number;
+  endAngle: number;
+  /** where a label sits */
+  mid: [number, number];
+}
+
+/** A polyline with its corners rounded off (radius r, smaller on short legs). */
+function roundedPolyline(pts: [number, number][], r = 10): string {
+  if (pts.length < 3) return `M${pts[0][0]},${pts[0][1]} L${pts[pts.length - 1][0]},${pts[pts.length - 1][1]}`;
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1];
+    const [cx, cy] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    const a = Math.min(r, Math.hypot(cx - px, cy - py) / 2);
+    const b = Math.min(r, Math.hypot(nx - cx, ny - cy) / 2);
+    const ua = Math.hypot(cx - px, cy - py) || 1;
+    const ub = Math.hypot(nx - cx, ny - cy) || 1;
+    d += ` L${cx - ((cx - px) / ua) * a},${cy - ((cy - py) / ua) * a} Q${cx},${cy} ${cx + ((nx - cx) / ub) * b},${cy + ((ny - cy) / ub) * b}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${last[0]},${last[1]}`;
+}
+
+/** The connector's line: straight, curved, or right-angled around the boxes it joins. */
+export function connectorGeometry(c: ConnectorElement, byId: Map<string, SurfaceElement>): ConnectorGeometry {
+  const mode = connectorMode(c);
+  if (mode === 'elbow') {
+    const s = c.source.id ? byId.get(c.source.id) : undefined;
+    const t = c.target.id ? byId.get(c.target.id) : undefined;
+    const pts = elbowRoute({ rect: s, x: c.source.x, y: c.source.y }, { rect: t, x: c.target.x, y: c.target.y });
+    const n = pts.length;
+    return {
+      d: roundedPolyline(pts),
+      pts,
+      start: pts[0],
+      end: pts[n - 1],
+      startAngle: Math.atan2(pts[0][1] - pts[1][1], pts[0][0] - pts[1][0]),
+      endAngle: Math.atan2(pts[n - 1][1] - pts[n - 2][1], pts[n - 1][0] - pts[n - 2][0]),
+      mid: polylineMidpoint(pts),
+    };
+  }
   const { sx, sy, tx, ty } = connectorPoints(c, byId);
-  return { x: Math.min(sx, tx), y: Math.min(sy, ty), w: Math.abs(tx - sx) || 1, h: Math.abs(ty - sy) || 1 };
+  if (mode === 'curve') {
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const c1: [number, number] = horizontal ? [sx + dx / 2, sy] : [sx, sy + dy / 2];
+    const c2: [number, number] = horizontal ? [tx - dx / 2, ty] : [tx, ty - dy / 2];
+    // the curve's halfway point (t = 0.5 on the cubic)
+    const mid: [number, number] = [(sx + 3 * c1[0] + 3 * c2[0] + tx) / 8, (sy + 3 * c1[1] + 3 * c2[1] + ty) / 8];
+    return {
+      d: `M${sx},${sy} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${tx},${ty}`,
+      pts: [[sx, sy], c1, c2, [tx, ty]],
+      start: [sx, sy],
+      end: [tx, ty],
+      startAngle: Math.atan2(sy - c1[1], sx - c1[0]),
+      endAngle: Math.atan2(ty - c2[1], tx - c2[0]),
+      mid,
+    };
+  }
+  return {
+    d: `M${sx},${sy} L${tx},${ty}`,
+    pts: [
+      [sx, sy],
+      [tx, ty],
+    ],
+    start: [sx, sy],
+    end: [tx, ty],
+    startAngle: Math.atan2(sy - ty, sx - tx),
+    endAngle: Math.atan2(ty - sy, tx - sx),
+    mid: [(sx + tx) / 2, (sy + ty) / 2],
+  };
+}
+
+export function connectorBounds(c: ConnectorElement, byId: Map<string, SurfaceElement>): Rect {
+  const { pts } = connectorGeometry(c, byId);
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) || 1, h: Math.max(...ys) - Math.min(...ys) || 1 };
 }
 
 export function elementBounds(e: SurfaceElement, byId: Map<string, SurfaceElement>): Rect {
   return e.type === 'connector' ? connectorBounds(e, byId) : e;
 }
 
-export const ConnectorView = memo(function ConnectorView({
-  el,
-  points,
-  selected,
-}: {
-  el: ConnectorElement;
-  points: { sx: number; sy: number; tx: number; ty: number };
-  selected: boolean;
-}) {
-  const { sx, sy, tx, ty } = points;
-  const pad = 40;
-  const x = Math.min(sx, tx) - pad;
-  const y = Math.min(sy, ty) - pad;
-  const w = Math.abs(tx - sx) + pad * 2;
-  const h = Math.abs(ty - sy) + pad * 2;
-  const a = [sx - x, sy - y];
-  const b = [tx - x, ty - y];
-  let d: string;
-  let angle: number;
-  if (el.curved) {
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const horizontal = Math.abs(dx) >= Math.abs(dy);
-    const c1 = horizontal ? [a[0] + dx / 2, a[1]] : [a[0], a[1] + dy / 2];
-    const c2 = horizontal ? [b[0] - dx / 2, b[1]] : [b[0], b[1] - dy / 2];
-    d = `M${a[0]},${a[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${b[0]},${b[1]}`;
-    angle = Math.atan2(b[1] - c2[1], b[0] - c2[0]);
-  } else {
-    d = `M${a[0]},${a[1]} L${b[0]},${b[1]}`;
-    angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+/** SVG dash pattern for a line style at a width. */
+export const dashArray = (style: LineStyle | undefined, width: number) =>
+  style === 'dash' ? `${width * 3 + 4} ${width * 2 + 4}` : style === 'dot' ? `0 ${width * 2 + 2}` : undefined;
+
+/** An end cap drawn at (x, y), pointing along `angle`. */
+function capPath(cap: ConnectorCap, [x, y]: [number, number], angle: number, size: number): { d: string; filled: boolean } | null {
+  const at = (dist: number, turn: number): [number, number] => [x - dist * Math.cos(angle + turn), y - dist * Math.sin(angle + turn)];
+  switch (cap) {
+    case 'arrow': {
+      const a = at(size, -0.45);
+      const b = at(size, 0.45);
+      return { d: `M${a[0]},${a[1]} L${x},${y} L${b[0]},${b[1]}`, filled: false };
+    }
+    case 'triangle': {
+      const a = at(size, -0.42);
+      const b = at(size, 0.42);
+      return { d: `M${x},${y} L${a[0]},${a[1]} L${b[0]},${b[1]} Z`, filled: true };
+    }
+    case 'diamond': {
+      const h = size * 0.55;
+      const back = at(size * 1.3, 0);
+      const l = [x - (size * 0.65) * Math.cos(angle) + h * Math.sin(angle), y - (size * 0.65) * Math.sin(angle) - h * Math.cos(angle)];
+      const r = [x - (size * 0.65) * Math.cos(angle) - h * Math.sin(angle), y - (size * 0.65) * Math.sin(angle) + h * Math.cos(angle)];
+      return { d: `M${x},${y} L${l[0]},${l[1]} L${back[0]},${back[1]} L${r[0]},${r[1]} Z`, filled: true };
+    }
+    case 'circle': {
+      const r = size * 0.38;
+      const [cx, cy] = at(r, 0);
+      return { d: `M${cx - r},${cy} a${r},${r} 0 1,0 ${r * 2},0 a${r},${r} 0 1,0 ${-r * 2},0`, filled: true };
+    }
+    default:
+      return null;
   }
+}
+
+export const ConnectorView = memo(function ConnectorView({
+  docId,
+  el,
+  geometry,
+  selected,
+  editing,
+  onDoneEditing,
+}: {
+  docId: string;
+  el: ConnectorElement;
+  geometry: ConnectorGeometry;
+  selected: boolean;
+  editing: boolean;
+  onDoneEditing: () => void;
+}) {
+  const g = geometry;
+  const pad = 40;
+  const xs = g.pts.map((p) => p[0]);
+  const ys = g.pts.map((p) => p[1]);
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  const w = Math.max(...xs) - Math.min(...xs) + pad * 2;
+  const h = Math.max(...ys) - Math.min(...ys) + pad * 2;
   const size = 6 + el.strokeWidth * 2;
-  const arrow = el.arrow
-    ? `M${b[0] - size * Math.cos(angle - 0.45)},${b[1] - size * Math.sin(angle - 0.45)} L${b[0]},${b[1]} L${
-        b[0] - size * Math.cos(angle + 0.45)
-      },${b[1] - size * Math.sin(angle + 0.45)}`
-    : '';
+  const [startCap, endCap] = connectorCaps(el);
+  const caps = [capPath(startCap, g.start, g.startAngle, size), capPath(endCap, g.end, g.endAngle, size)].filter(Boolean) as { d: string; filled: boolean }[];
+  const labelRef = useRef<HTMLDivElement>(null);
+  const handlers = useEditableText(labelRef, el.label ?? '', editing, onDoneEditing);
+  const showLabel = editing || !!el.label;
   return (
-    <svg
-      className={`el el-connector${selected ? ' selected' : ''}`}
-      style={{ left: x, top: y, width: w, height: h }}
-      width={w}
-      height={h}
-    >
-      <path d={d} className="hit" data-el-id={el.id} />
-      <path d={d} fill="none" stroke={el.stroke} strokeWidth={el.strokeWidth} strokeLinecap="round" />
-      {arrow && (
-        <path d={arrow} fill="none" stroke={el.stroke} strokeWidth={el.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    <>
+      <svg className={`el el-connector${selected ? ' selected' : ''}`} style={{ left: x, top: y, width: w, height: h }} width={w} height={h} viewBox={`${x} ${y} ${w} ${h}`}>
+        <path d={g.d} className="hit" data-el-id={el.id} />
+        <path
+          d={g.d}
+          fill="none"
+          stroke={el.stroke}
+          strokeWidth={el.strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={dashArray(el.lineStyle, el.strokeWidth)}
+        />
+        {caps.map((c, i) => (
+          <path
+            key={i}
+            d={c.d}
+            fill={c.filled ? el.stroke : 'none'}
+            stroke={el.stroke}
+            strokeWidth={el.strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+      </svg>
+      {showLabel && (
+        <div
+          ref={labelRef}
+          className={`connector-label${editing ? ' editing' : ''}`}
+          data-el-id={el.id}
+          data-placeholder="Label"
+          style={{ left: g.mid[0], top: g.mid[1], color: el.stroke }}
+          contentEditable={editing}
+          suppressContentEditableWarning
+          onInput={(e) => elementOps(docId).patch(el.id, { label: (e.currentTarget as HTMLElement).innerText } as Partial<ConnectorElement>)}
+          {...handlers}
+        />
       )}
-    </svg>
+    </>
   );
 });
 

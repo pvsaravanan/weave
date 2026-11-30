@@ -10,6 +10,7 @@ import type {
   Viewport,
   GroupElement,
   MindNode,
+  ConnectorMode,
 } from '@weave/model/types';
 import { useStore, newNote, newBlock, historyBoundary, beginGesture, endGesture } from '@weave/store/store';
 import { elementOps } from '@weave/store/ops';
@@ -25,7 +26,7 @@ import {
   NoteView,
   ShapeView,
   TextView,
-  connectorPoints,
+  connectorGeometry,
 } from './elements';
 import { applyOffsets, boundsFor, movingSet } from './arrange';
 import { alignRects, angleTo, arrangeGrid, distributeRects, rotatePoint, snapMove, snapResize, type Alignment, type Guide } from '@weave/core/canvas';
@@ -131,6 +132,8 @@ export function Edgeless({ docId }: { docId: string }) {
   const [tool, setTool] = useState<Tool>('select');
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
   const [brush, setBrush] = useState({ color: 'var(--c-ink)', width: 4 });
+  // the kind of line the connector tool draws (C again cycles it)
+  const [connectorTool, setConnectorTool] = useState<ConnectorMode>('curve');
   const [selection, setSelection] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
@@ -146,6 +149,8 @@ export function Edgeless({ docId }: { docId: string }) {
   const spaceDown = useRef(false);
   const lastDown = useRef<{ id: string | null; t: number; x: number; y: number }>({ id: null, t: 0, x: 0, y: 0 });
 
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const elementsRef = useRef(elements);
@@ -234,6 +239,7 @@ export function Edgeless({ docId }: { docId: string }) {
       if (id) {
         const el = useStore.getState().docs[docId]?.elements.find((e) => e.id === id);
         if (el?.type === 'text' && !el.text.trim()) setTimeout(() => ops.remove([id]), 0);
+        if (el?.type === 'connector' && el.label !== undefined && !el.label.trim()) ops.patch(id, { label: undefined } as Partial<ConnectorElement>, false);
       }
       return null;
     });
@@ -252,6 +258,9 @@ export function Edgeless({ docId }: { docId: string }) {
       setSelection([el.id]);
     } else if (el.type === 'frame') {
       setRenameFrame(el);
+    } else if (el.type === 'connector') {
+      setEditing(el.id);
+      setSelection([el.id]);
     }
   }, []);
 
@@ -478,6 +487,8 @@ export function Edgeless({ docId }: { docId: string }) {
         strokeWidth: 2,
         curved: true,
         arrow: true,
+        mode: connectorTool,
+        endStyle: 'arrow',
       };
       beginGesture(docId);
       ops.add(el);
@@ -769,7 +780,11 @@ export function Edgeless({ docId }: { docId: string }) {
       } else if (!mod && !e.altKey) {
         const map: Record<string, Tool> = { v: 'select', h: 'hand', n: 'note', t: 'text', s: 'shape', p: 'brush', e: 'eraser', c: 'connector', f: 'frame' };
         const next = map[e.key.toLowerCase()];
-        if (next) setTool(next);
+        // pressing C again while drawing connectors switches the kind of line
+        if (next === 'connector' && toolRef.current === 'connector') {
+          const order: ConnectorMode[] = ['curve', 'elbow', 'straight'];
+          setConnectorTool((m) => order[(order.indexOf(m) + 1) % order.length]);
+        } else if (next) setTool(next);
         if (e.key === 'Enter' && sel.length === 1) {
           const el = byIdRef.current.get(sel[0]);
           if (el) {
@@ -1070,7 +1085,7 @@ export function Edgeless({ docId }: { docId: string }) {
             case 'image':
               return <ImageView key={el.id} el={el} {...common} />;
             case 'connector':
-              return <ConnectorView key={el.id} el={el} points={connectorPoints(el, byId)} selected={selection.includes(el.id)} />;
+              return <ConnectorView key={el.id} el={el} geometry={connectorGeometry(el, byId)} selected={selection.includes(el.id)} {...common} />;
           }
         })}
       </div>
@@ -1130,6 +1145,13 @@ export function Edgeless({ docId }: { docId: string }) {
               onLock={(on) => setLocked(selection, on)}
               onGroup={() => group(selection)}
               onUngroup={() => ungroup(selection)}
+              onLabel={() => {
+                const c = selected[0];
+                if (c?.type === 'connector') {
+                  if (c.label === undefined) ops.patch(c.id, { label: '' } as Partial<ConnectorElement>, false);
+                  setEditing(c.id);
+                }
+              }}
               onDelete={() => removeSelected(selection)}
               onDuplicate={() => {
                 const copies = cloneElements(elementsRef.current.filter((x) => withMembers(selection).has(x.id)), 24);
@@ -1148,6 +1170,8 @@ export function Edgeless({ docId }: { docId: string }) {
             setShapeKind={setShapeKind}
             brush={brush}
             setBrush={setBrush}
+            connectorMode={connectorTool}
+            setConnectorMode={setConnectorTool}
           />
           <ZoomBar
             zoom={vp.zoom}
