@@ -1,0 +1,22 @@
+title: "Week of YYYY-MM-DD"
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Each partner adds one comment per week. Keep it short; the board has the detail.
+  - type: textarea
+    id: shipped
+    attributes:
+      label: Shipped last week
+    validations:
+      required: true
+  - type: textarea
+    id: next
+    attributes:
+      label: Doing this week
+    validations:
+      required: true
+  - type: textarea
+    id: blockers
+    attributes:
+      label: Blockers / need from partner

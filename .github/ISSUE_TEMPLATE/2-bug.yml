@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Weave is broken. The other partner will own the fix.
+title: "bug: "
+type: Bug
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Actual behaviour. Include error messages and console output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: "P0 = data loss, unusable or security. P1 = core feature broken, no workaround. P2 = workaround exists. P3 = cosmetic."
+      options: [P0, P1, P2, P3]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [app, editor, canvas, databases, model, storage, sync, ui, infra, docs, not sure]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release tag or short SHA from the app's About screen.
+  - type: input
+    id: env
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 131, macOS 15 / installed PWA / offline
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, recordings, logs

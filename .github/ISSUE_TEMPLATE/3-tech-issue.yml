@@ -1,0 +1,38 @@
+name: Technical issue
+description: Tech debt, flaky test, tooling, performance or security concern.
+title: "tech: "
+type: Task
+labels: []
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Tech debt, Flaky test, Tooling / CI, Performance, Security, Dependency, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong and where (files, packages, workflow runs).
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: "What it costs us today: slower builds, risk, bugs it causes."
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Suggested approach
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [app, editor, canvas, databases, model, storage, sync, ui, infra, docs]
+    validations:
+      required: true

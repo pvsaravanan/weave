@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # The job name "verify" is the required status check in the ruleset.
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Until the app's package.json exists there is nothing to verify, so the steps below skip.
+      - name: Note when there is no app code yet
+        if: hashFiles('package.json') == ''
+        run: echo "No package.json yet, nothing to verify." >> "$GITHUB_STEP_SUMMARY"
+      - uses: pnpm/action-setup@v6 # reads the pnpm version from package.json "packageManager"
+        if: hashFiles('package.json') != ''
+      - uses: actions/setup-node@v7
+        if: hashFiles('package.json') != ''
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: hashFiles('package.json') != ''
+        run: pnpm install --frozen-lockfile
+      - name: Lint, typecheck, test, build
+        if: hashFiles('package.json') != ''
+        run: pnpm turbo run lint typecheck test build
+      - name: Coverage summary
+        if: always() && hashFiles('**/coverage/coverage-summary.json') != ''
+        run: |
+          echo "## Coverage" >> "$GITHUB_STEP_SUMMARY"
+          for f in $(find . -path ./node_modules -prune -o -name coverage-summary.json -print); do
+            pct=$(node -e "console.log(require('$f').total.lines.pct)")
+            echo "- \`$(dirname "$(dirname "$f")")\`: ${pct}% lines" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  e2e:
+    # Add "e2e" to the ruleset's required checks once the first Playwright test exists.
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: has-e2e
+        name: Check for Playwright config
+        run: |
+          if ls apps/web/playwright.config.* >/dev/null 2>&1; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "No Playwright config yet, skipping."; fi
+      - uses: pnpm/action-setup@v6
+        if: steps.has-e2e.outputs.run == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.has-e2e.outputs.run == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.has-e2e.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.has-e2e.outputs.run == 'true'
+        run: pnpm --filter web exec playwright install --with-deps chromium
+      - if: steps.has-e2e.outputs.run == 'true'
+        run: pnpm turbo run e2e
+      - uses: actions/upload-artifact@v5
+        if: failure() && steps.has-e2e.outputs.run == 'true'
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7

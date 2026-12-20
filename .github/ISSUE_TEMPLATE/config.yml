@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Idea or open question
+    url: https://github.com/pvsaravanan/weave/discussions/new?category=ideas
+    about: Not ready for an issue yet? Start a Discussion in Ideas.
+  - name: Technical decision (RFC)
+    url: https://github.com/pvsaravanan/weave/discussions/new?category=rfcs
+    about: Propose an architecture or tooling decision before writing an ADR.

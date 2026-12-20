@@ -1,0 +1,46 @@
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  pr-title:
+    # Squash merge uses the PR title as the commit on main, so it must be a Conventional Commit.
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            build
+            ci
+            chore
+            revert
+          scopes: |
+            app
+            editor
+            canvas
+            databases
+            model
+            storage
+            sync
+            ui
+            infra
+            docs
+            deps
+            release
+          requireScope: false
+          subjectPattern: ^[a-z].{0,70}$
+          subjectPatternError: Start the summary with a lowercase letter and keep it under 72 characters.

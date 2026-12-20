@@ -1,0 +1,23 @@
+# name	color	description
+area:app	1d76db	apps/web shell, routing, PWA
+area:editor	1d76db	Docs and block editor
+area:canvas	1d76db	Canvas and whiteboard
+area:databases	1d76db	Database views and properties
+area:model	1d76db	packages/model domain types
+area:storage	1d76db	Dexie, Yjs persistence, migrations
+area:sync	1d76db	Sync engine (Phase 2)
+area:ui	1d76db	packages/ui design system
+area:infra	1d76db	CI, build, release, tooling
+area:docs	1d76db	Docs and ADRs
+status:needs-info	fbca04	Waiting on the reporter for details
+status:blocked	b60205	Blocked by another issue or external factor
+status:needs-decision	d93f0b	Needs an RFC or a call before work continues
+breaking-change	b60205	Changes data format or public behaviour
+security	b60205	Security-sensitive
+dependencies	0366d6	Dependency update (Renovate)
+no-issue	ededed	Trivial PR without a linked issue (typo, comment)
+size/XS	c2e0c6	Under 50 changed lines
+size/S	c2e0c6	50 to 199 changed lines
+size/M	bfdadc	200 to 399 changed lines
+size/L	fef2c0	400 to 799 changed lines; consider splitting
+size/XL	f9d0c4	800+ changed lines; split it

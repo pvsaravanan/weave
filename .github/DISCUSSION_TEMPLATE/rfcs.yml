@@ -1,0 +1,43 @@
+title: "RFC: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use an RFC for decisions that are hard to reverse: architecture, data format, major dependencies, process.
+        The other partner responds within 2 working days. The outcome is recorded as an ADR in `docs/adr/`.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What forces this decision now?
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options considered
+      description: At least two, with pros and cons of each.
+      value: |
+        ### Option A:
+        - Pros:
+        - Cons:
+
+        ### Option B:
+        - Pros:
+        - Cons:
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation
+    validations:
+      required: true
+  - type: input
+    id: decide-by
+    attributes:
+      label: Decide by
+      placeholder: YYYY-MM-DD
+    validations:
+      required: true

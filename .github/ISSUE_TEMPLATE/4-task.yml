@@ -1,0 +1,25 @@
+name: Task
+description: A unit of work, usually a sub-issue of a feature. One task = one PR.
+type: Task
+labels: []
+body:
+  - type: input
+    id: parent
+    attributes:
+      label: Parent issue
+      description: Also add this as a sub-issue on the parent.
+      placeholder: "#42"
+  - type: textarea
+    id: work
+    attributes:
+      label: Work to do
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: |
+        - [ ] 
+    validations:
+      required: true

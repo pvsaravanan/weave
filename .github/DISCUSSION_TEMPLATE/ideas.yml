@@ -1,0 +1,21 @@
+title: "Idea: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Ideas are cheap. Describe the problem; a solution is optional. Promote to a Feature issue when it's clear.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: Who hits this and when?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Rough idea
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions

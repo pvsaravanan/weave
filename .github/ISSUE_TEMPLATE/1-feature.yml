@@ -1,0 +1,59 @@
+name: Feature request
+description: Propose a user-facing capability for Weave.
+title: "feat: "
+type: Feature
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Features start as an idea in Discussions. Open this issue when the problem is clear.
+        It will land in **Triage** and get prioritised at weekly planning.
+  - type: input
+    id: discussion
+    attributes:
+      label: Discussion link
+      description: The Ideas or RFC Discussion this came from, if any.
+      placeholder: https://github.com/OWNER/REPO/discussions/12
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who is affected and what can't they do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The behaviour you want. Sketches welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable statements. The reviewer checks these by hand.
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [app, editor, canvas, databases, model, storage, sync, ui, infra, docs]
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this feature deliberately does not do.
+  - type: checkboxes
+    id: adr
+    attributes:
+      label: Architecture
+      options:
+        - label: This changes data format, architecture or adds a major dependency (needs an ADR before work starts)
