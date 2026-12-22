@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# The root "prepare" script installs the git hooks, so lefthook needs no install script.
+allowBuilds:
+  lefthook: false
