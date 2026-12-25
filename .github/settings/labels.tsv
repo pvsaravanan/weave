@@ -19,5 +19,5 @@ no-issue	ededed	Trivial PR without a linked issue (typo, comment)
 size/XS	c2e0c6	Under 50 changed lines
 size/S	c2e0c6	50 to 199 changed lines
 size/M	bfdadc	200 to 399 changed lines
-size/L	fef2c0	400 to 799 changed lines; consider splitting
-size/XL	f9d0c4	800+ changed lines; split it
+size/L	fef2c0	400 to 799 changed lines
+size/XL	f9d0c4	800+ changed lines
