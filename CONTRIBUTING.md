@@ -9,7 +9,7 @@ The full process is in the shared doc "Weave: equal-partner GitHub collaboration
 2. **Work** → an issue from a form (Feature, Bug, Technical issue, Task). Triage within 1 working day.
 3. **Pick up** → assign yourself, set Status `In progress`. WIP limit: 2 items per person.
 4. **Branch** → `feat|fix|chore|refactor|docs/<issue#>-<slug>` off `main`. Open a draft PR on day one.
-5. **PR** → Conventional Commit title, fill the template, `Closes #<n>`. Under ~400 changed lines.
+5. **PR** → Conventional Commit title, fill the template, `Closes #<n>`. One task per PR.
 6. **Review** → the other partner responds within 1 working day, tests the change, approves or requests changes.
 7. **Merge** → the author squash-merges after approval and green CI (or enables auto-merge).
 8. **Release** → release-please opens a release PR; the release driver (alternating) merges it.

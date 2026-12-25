@@ -47,7 +47,4 @@ jobs:
             if (!isBot && !linked && !current.includes('no-issue')) {
               core.setFailed('Link the issue in the PR body ("Closes #123" or "Fixes #123"), or add the no-issue label for trivial changes.');
             }
-            if (changed >= 800) {
-              core.warning(`This PR changes ${changed} lines. Consider splitting it; reviews above 400 lines miss more bugs.`);
-            }
             await core.summary.write();
