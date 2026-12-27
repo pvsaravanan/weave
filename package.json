@@ -10,6 +10,7 @@
   },
   "scripts": {
     "prepare": "lefthook install",
+    "dev": "turbo run dev",
     "lint": "turbo run lint",
     "lint:root": "biome check package.json turbo.json tsconfig.base.json biome.json",
     "typecheck": "turbo run typecheck",

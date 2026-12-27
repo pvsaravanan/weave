@@ -7,6 +7,8 @@
     "lint": { "dependsOn": ["//#lint:root"] },
     "typecheck": { "dependsOn": ["transit"] },
     "test": { "dependsOn": ["transit"] },
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] }
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "dev": { "cache": false, "persistent": true },
+    "e2e": { "cache": false }
   }
 }
