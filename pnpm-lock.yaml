@@ -209,6 +209,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@weave/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -246,7 +249,18 @@ importers:
         specifier: workspace:*
         version: link:../model
 
-  packages/ui: {}
+  packages/ui:
+    dependencies:
+      '@fontsource-variable/plus-jakarta-sans':
+        specifier: 6.0.1
+        version: 6.0.1
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
 
 packages:
 
@@ -411,6 +425,9 @@ packages:
   '@conventional-changelog/template@1.4.2':
     resolution: {integrity: sha512-yi7WlxTPq/SzXDCAKAo5IaaacwUh7qiWyosGKbnBrSUIs3gh/ygQ4kV1AQ7OoVDQBF9qmwGxpfvyEosws9abKQ==}
     engines: {node: '>=22'}
+
+  '@fontsource-variable/plus-jakarta-sans@6.0.1':
+    resolution: {integrity: sha512-aDylK8dyqBBlWfWOppGKFknDvS74qmDEck9b1GhefMFNfVz8pqGgmIsun+QIKKiUgmBu2cPc25jK88GtdiZ0uQ==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1439,6 +1456,8 @@ snapshots:
       conventional-commits-parser: 7.1.6
 
   '@conventional-changelog/template@1.4.2': {}
+
+  '@fontsource-variable/plus-jakarta-sans@6.0.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

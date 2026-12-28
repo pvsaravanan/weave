@@ -1,0 +1,243 @@
+/*
+ * Every design value in Weave. Nothing outside this file writes a colour.
+ *
+ * light-dark(a, b) gives a in the light theme and b in the dark theme. `color-scheme` picks the
+ * side: "light dark" follows the computer, and data-theme on <html> forces one (see theme.ts).
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: accent */
+  --color-accent: light-dark(#2b6cee, #5b8cff);
+  --color-accent-hover: light-dark(#1f5bd6, #7aa2ff);
+  --color-accent-soft: light-dark(rgb(43 108 238 / 0.11), rgb(91 140 255 / 0.17));
+  --color-on-accent: #ffffff;
+
+  /* Colour: surfaces */
+  --color-bg-app: light-dark(#ececef, #0f0f12);
+  --color-bg-panel: light-dark(#ffffff, #18181c);
+  --color-bg-elevated: light-dark(#ffffff, #26262c);
+  --color-bg-lane: light-dark(#f3f3f5, #1f1f24);
+  --color-bg-input: light-dark(#ffffff, #1f1f24);
+  --color-bg-code: light-dark(#f5f5f7, #222228);
+  --color-overlay-hover: light-dark(rgb(20 20 30 / 0.05), rgb(255 255 255 / 0.06));
+  --color-overlay-active: light-dark(rgb(20 20 30 / 0.08), rgb(255 255 255 / 0.1));
+
+  /* Colour: borders and text */
+  --color-border: light-dark(#e6e6ea, #2e2e35);
+  --color-border-strong: light-dark(#d4d4da, #3d3d46);
+  --color-text-primary: light-dark(#1d1d22, #ececf1);
+  --color-text-secondary: light-dark(#5f5f6b, #a8a8b4);
+  --color-text-tertiary: light-dark(#9a9aa6, #6e6e7a);
+
+  /* Colour: meaning */
+  --color-danger: #e5484d;
+  --color-danger-soft: rgb(229 72 77 / 0.1);
+  --color-favorite: #f5a524;
+  --color-highlight: rgb(255 200 0 / 0.35);
+
+  /* Colour: floating parts */
+  --color-tooltip-bg: #0d0e10;
+  --color-tooltip-key: #3a3c41;
+  --color-scrim-modal: rgb(10 10 20 / 0.35);
+  --color-scrim-sheet: rgb(20 20 28 / 0.28);
+  --color-toast-bg: var(--color-text-primary);
+  --color-toast-text: var(--color-bg-panel);
+  --color-toast-action: color-mix(in srgb, var(--color-accent) 60%, var(--color-toast-text));
+
+  /* Category hues. Base: strokes, icons and badges. Fill: shapes and callouts. Note: sticky notes. */
+  --hue-ink: light-dark(#1d1d22, #ececf1);
+  --hue-ink-fill: light-dark(#ffffff, #26262c);
+  --hue-ink-note: light-dark(#ffffff, #222228);
+  --hue-gray: #8e8c99;
+  --hue-gray-fill: light-dark(#ededf0, #2e2e35);
+  --hue-gray-note: light-dark(#f1f1f3, #27272d);
+  --hue-red: #e5484d;
+  --hue-red-fill: light-dark(#ffe0e0, #4a2426);
+  --hue-orange: #f76b15;
+  --hue-orange-fill: light-dark(#ffe4d0, #4a2f1e);
+  --hue-yellow: #e2a400;
+  --hue-yellow-fill: light-dark(#fff3c4, #45391a);
+  --hue-yellow-note: light-dark(#fff8d6, #39331d);
+  --hue-green: #30a46c;
+  --hue-green-fill: light-dark(#d8f3e2, #1f3a2b);
+  --hue-green-note: light-dark(#e3f7ea, #1e3327);
+  --hue-teal: #0f9d8a;
+  --hue-teal-fill: light-dark(#d2f4ee, #173a35);
+  --hue-blue: #3e63dd;
+  --hue-blue-fill: light-dark(#dde5ff, #222c4d);
+  --hue-blue-note: light-dark(#e4ecff, #1f2944);
+  --hue-purple: #6e56cf;
+  --hue-purple-fill: light-dark(#e8e1ff, #2f2650);
+  --hue-purple-note: light-dark(#efe9ff, #2a2346);
+  --hue-pink: #d6409f;
+  --hue-pink-fill: light-dark(#fde0f0, #45223a);
+  --hue-pink-note: light-dark(#fde8f3, #3b2133);
+
+  /* Extra hues, used only when Weave picks a colour for a tag or a person. */
+  --hue-amber: #ffb224;
+  --hue-violet: #8e4ec6;
+  --hue-mint: #12a594;
+
+  /* How much of a hue goes into a tint: color-mix(in srgb, <hue> <amount>, <base>). */
+  --tint-chip-bg: 14%; /* over transparent */
+  --tint-chip-text: 78%; /* over --color-text-primary */
+  --tint-card-bg: 7%; /* over --color-bg-panel */
+  --tint-danger-outline: 40%; /* over --color-border */
+
+  /* Type. Each --type-* is a full `font` value: weight, size/line height, family. */
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-heading: 650;
+  --weight-bold: 700;
+
+  --type-title: 700 38px / 1.25 var(--font-sans);
+  --type-sheet-title: 600 30px / 1.5 var(--font-sans);
+  --type-h1: 700 28px / 1.3 var(--font-sans);
+  --type-page-header: 600 22px / 1.5 var(--font-sans);
+  --type-h2: 650 22px / 1.35 var(--font-sans);
+  --type-h3: 600 18px / 1.65 var(--font-sans);
+  --type-section-title: 650 17px / 1.5 var(--font-sans);
+  --type-h4: 600 16.5px / 1.65 var(--font-sans);
+  --type-search: 400 16px / 1.5 var(--font-sans);
+  --type-body: 400 15.5px / 1.65 var(--font-sans);
+  --type-h5: 600 15.5px / 1.65 var(--font-sans);
+  --type-nav: 400 15px / 1.5 var(--font-sans);
+  --type-tab: 400 14.5px / 1.5 var(--font-sans);
+  --type-ui: 400 14px / 1.5 var(--font-sans);
+  --type-h6: 600 14px / 1.65 var(--font-sans);
+  --type-menu: 400 13.5px / 1.5 var(--font-sans);
+  --type-small: 400 13px / 1.5 var(--font-sans);
+  --type-caption: 400 12.5px / 1.5 var(--font-sans);
+  --type-label: 500 12px / 1.5 var(--font-sans);
+  --type-chip: 500 12px / 1.5 var(--font-sans);
+  --type-micro: 600 11px / 1.5 var(--font-sans);
+  --type-key: 400 11px / 1.5 var(--font-sans);
+
+  --tracking-title: -0.01em; /* title and page header */
+  --tracking-sheet-title: -0.015em;
+  --tracking-h6: 0.04em; /* h6 and micro, uppercase */
+  --tracking-label: 0.06em; /* uppercase */
+
+  /* Spacing */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --space-9: 20px;
+  --space-10: 24px;
+  --space-11: 28px;
+  --space-12: 32px;
+  --space-13: 48px;
+  --space-14: 56px;
+
+  /* Fixed sizes */
+  --size-app-inset: 10px;
+  --size-sidebar: 268px;
+  --size-header: 60px;
+  --size-reading-column: 760px;
+  --size-sheet: 560px;
+  --size-outline-panel: 240px;
+  --size-calendar-panel: 300px;
+  --size-command-palette: 620px;
+  --size-lane: 272px;
+  --size-control: 34px;
+  --size-control-small: 30px;
+  --size-text-field: 36px;
+  --size-icon-button: 30px;
+  --size-icon-button-small: 22px;
+  --size-nav-item: 40px;
+  --size-nav-item-nested: 36px;
+  --size-hero-button: 44px;
+  --size-list-row: 52px;
+  --size-table-row: 34px;
+  --size-property-row: 36px;
+  --size-chip: 22px;
+  --size-chip-neutral: 24px;
+  --size-touch-min: 34px;
+
+  --icon-xs: 12px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 18px;
+  --icon-xl: 20px;
+
+  /* Shape */
+  --radius-hairline: 2px;
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-tile: 7px;
+  --radius-base: 8px;
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --radius-popover: 14px;
+  --radius-lane: 16px;
+  --radius-palette: 18px;
+  --radius-panel: 20px;
+  --radius-full: 9999px;
+
+  --border-default: 1px solid var(--color-border);
+  --border-strong: 1px solid var(--color-border-strong);
+  --border-quote: 3px solid var(--color-border-strong);
+  --border-dashed: 1px dashed var(--color-border-strong);
+  --border-checkbox: 1.5px solid var(--color-border-strong);
+  --border-frame: 1.5px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  --border-selection: 1.5px solid var(--color-accent);
+
+  /*
+   * Shadows. light-dark() only accepts colours, so --elevation-2, whose offsets differ per theme,
+   * lists the layers of both and makes the other theme's layers transparent.
+   */
+  --elevation-1: 0 1px 3px rgb(15 15 30 / 0.1);
+  --elevation-card: 0 1px 2px rgb(15 15 30 / 0.04);
+  --elevation-card-hover: 0 4px 14px rgb(15 15 30 / 0.06);
+  --elevation-panel: 0 1px 2px rgb(15 15 30 / 0.04), 0 10px 30px rgb(15 15 30 / 0.05);
+  --elevation-2:
+    0 8px 28px light-dark(rgb(15 15 30 / 0.12), transparent),
+    0 10px 30px light-dark(transparent, rgb(0 0 0 / 0.5)),
+    0 1px 3px light-dark(rgb(15 15 30 / 0.08), rgb(0 0 0 / 0.4));
+  --elevation-3: 0 12px 32px rgb(15 15 30 / 0.14), 0 2px 6px rgb(15 15 30 / 0.06);
+  --elevation-note: 0 0 0 1px var(--color-border), 0 4px 12px rgb(15 15 30 / 0.06);
+  --elevation-tooltip: 0 6px 16px rgb(0 0 0 / 0.22);
+  --elevation-avatar-ring: 0 0 0 2px var(--color-bg-elevated);
+
+  /* Motion. base.css turns all of it off when the person asks for reduced motion. */
+  --motion-instant: 100ms;
+  --motion-fast: 120ms;
+  --motion-base: 150ms;
+  --motion-medium: 180ms;
+  --motion-slow: 200ms;
+  --motion-lift: 220ms;
+  --motion-pulse: 1200ms;
+  --ease-standard: ease;
+  --ease-out: ease-out;
+  --ease-pop: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-expo-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/*
+ * Media queries cannot read custom properties, so breakpoints are written by hand. Use only these:
+ * width >= 1180px (wide), <= 860px (tablet), <= 760px (compact), <= 720px (mobile), <= 640px (small).
+ */
+@media (width <= 760px) {
+  :root {
+    --type-title: 700 30px / 1.25 var(--font-sans);
+  }
+}
