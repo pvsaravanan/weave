@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   verify:
-    # The job name "verify" is the required status check in the ruleset.
+    # The job name "verify" is a required status check in the ruleset.
     name: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -46,7 +46,7 @@ jobs:
           done
 
   e2e:
-    # Add "e2e" to the ruleset's required checks once the first Playwright test exists.
+    # The job name "e2e" is a required status check in the ruleset.
     name: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 30

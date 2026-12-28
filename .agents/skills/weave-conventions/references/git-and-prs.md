@@ -44,11 +44,11 @@ They need `pnpm install`. If a hook fails, fix the cause. If the hook itself is 
 | --- | --- |
 | `pr-title` | Enforces the title rules above, including scopes |
 | `pr-hygiene` | Requires a linked issue or `no-issue`; assigns the author and adds a size label |
-| `verify` | Runs lint, typecheck, test and build once `package.json` exists. Treat a failure as blocking |
-| `e2e` | Runs Playwright once its config exists |
+| `verify` | Runs lint, typecheck, test and build |
+| `e2e` | Runs the Playwright browser tests |
 
-`main` accepts squash merges only and needs one approval from the other partner. New pushes dismiss the approval, and
-every conversation must be resolved. The author merges; auto-merge is off.
+All four checks must pass before a merge. `main` accepts squash merges only and needs one approval from the other
+partner. New pushes dismiss the approval, and every conversation must be resolved. The author merges; auto-merge is off.
 
 ## Reviews
 
