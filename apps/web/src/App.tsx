@@ -7,7 +7,7 @@ export function App() {
       sidebar={
         <p className={`${styles.empty} ${styles.sidebar}`}>Your docs will be listed here.</p>
       }
-      header={<h1 className={styles.title}>Weave</h1>}
+      header={<h1 className={styles.title}>Broken on purpose</h1>}
     >
       <p className={`${styles.empty} ${styles.page}`}>No doc is open.</p>
     </AppLayout>
