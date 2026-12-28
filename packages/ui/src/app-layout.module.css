@@ -1,0 +1,120 @@
+/*
+ * The sidebar is `position: fixed` at every width. The browser moves an open popover out of the
+ * normal flow, so a sidebar in the flow would jump if the window grew while the drawer was open.
+ */
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--size-sidebar);
+  height: auto;
+  margin: 0;
+  padding: var(--space-6) var(--space-7) var(--space-5);
+  overflow-y: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.panel {
+  position: fixed;
+  inset: var(--size-app-inset) var(--size-app-inset) var(--size-app-inset) var(--size-sidebar);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-default);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-panel);
+  box-shadow: var(--elevation-panel);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-header);
+  padding: 0 var(--space-10);
+  border-bottom: var(--border-default);
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.menuButton {
+  display: none;
+  place-items: center;
+  width: var(--size-touch-min);
+  height: var(--size-touch-min);
+  margin-left: calc(-1 * var(--space-4));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  transition:
+    background var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.menuButton:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.menuIcon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+@media (width <= 720px) {
+  .sidebar {
+    background: var(--color-bg-app);
+    box-shadow: var(--elevation-2);
+  }
+
+  .sidebar:not(:popover-open) {
+    display: none;
+  }
+
+  .sidebar:popover-open {
+    animation: slide-in var(--motion-slow) var(--ease-out);
+  }
+
+  .sidebar::backdrop {
+    background: var(--color-scrim-sheet);
+    animation: fade-in var(--motion-base) var(--ease-standard);
+  }
+
+  .panel {
+    inset: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .menuButton {
+    display: grid;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

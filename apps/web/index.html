@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Weave</title>
+    <script>
+      // Runs before the first paint, so the page never flashes in the wrong theme.
+      // The key is the one in packages/ui/src/theme.ts.
+      const theme = localStorage.getItem('weave:theme');
+      if (theme) document.documentElement.dataset.theme = theme;
+    </script>
   </head>
   <body>
     <div id="root"></div>
