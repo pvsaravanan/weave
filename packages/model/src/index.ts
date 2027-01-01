@@ -4,6 +4,8 @@ export type { Collection } from './collection';
 export { createCollection } from './collection';
 export type { Doc, DocIcon } from './doc';
 export { createDoc } from './doc';
+export type { DocProperty, DocPropertyType } from './doc-property';
+export { createDocProperty } from './doc-property';
 export type { Person } from './person';
 export { createPerson } from './person';
 export type { RecordBase } from './record';
