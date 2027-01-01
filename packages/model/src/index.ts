@@ -1,1 +1,13 @@
-export {};
+export type { Attachment } from './attachment';
+export { createAttachment, MAX_ATTACHMENT_BYTES } from './attachment';
+export type { Collection } from './collection';
+export { createCollection } from './collection';
+export type { Doc, DocIcon } from './doc';
+export { createDoc } from './doc';
+export type { Person } from './person';
+export { createPerson } from './person';
+export type { RecordBase } from './record';
+export type { Tag } from './tag';
+export { createTag } from './tag';
+export type { Workspace } from './workspace';
+export { createWorkspace } from './workspace';

@@ -11,5 +11,8 @@
     "lint": "biome check .",
     "typecheck": "tsc",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "uuid": "13.0.0"
   }
 }
