@@ -3,6 +3,7 @@ import { createRecordBase, type RecordBase } from './record';
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 export type Attachment = RecordBase & {
+  type: 'attachment';
   docId: string;
   name: string;
   mimeType: string;
@@ -19,5 +20,5 @@ export function createAttachment(
     throw new Error('Attachment is larger than 25 MB');
   }
 
-  return { ...createRecordBase(), docId, name, mimeType, size };
+  return { ...createRecordBase(), type: 'attachment', docId, name, mimeType, size };
 }

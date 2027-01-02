@@ -4,6 +4,7 @@ export type DocIcon =
   { kind: 'emoji'; emoji: string } | { kind: 'line'; name: string; color: string };
 
 export type Doc = RecordBase & {
+  type: 'doc';
   workspaceId: string;
   title: string;
   icon: DocIcon | null;
@@ -12,13 +13,14 @@ export type Doc = RecordBase & {
   isTemplate: boolean;
   journalDate: string | null;
   databaseId: string | null;
-  order: number | null;
+  order: string | null;
   values: Record<string, unknown>;
 };
 
 export function createDoc(workspaceId: string, title = ''): Doc {
   return {
     ...createRecordBase(),
+    type: 'doc',
     workspaceId,
     title,
     icon: null,

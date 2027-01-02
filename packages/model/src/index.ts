@@ -8,7 +8,7 @@ export type { DocProperty, DocPropertyType } from './doc-property';
 export { createDocProperty } from './doc-property';
 export type { Person } from './person';
 export { createPerson } from './person';
-export type { RecordBase } from './record';
+export type { RecordBase, RecordType } from './record';
 export type { Tag } from './tag';
 export { createTag } from './tag';
 export type { Workspace } from './workspace';
