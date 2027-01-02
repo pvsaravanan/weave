@@ -19,3 +19,4 @@ a major dependency, or a process rule. Small choices live in PR descriptions.
 | # | Title | Status | Date |
 | --- | --- | --- | --- |
 | 0001 | Record architecture decisions | Accepted | 2026-12-20 |
+| 0002 | Use UUIDv7 ids and soft delete for records | Proposed | 2027-01-03 |

@@ -21,6 +21,7 @@
     "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@vitest/coverage-v8": "5.1.2",
     "lefthook": "2.3.3",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
