@@ -1,3 +1,4 @@
+import type { Json } from './json';
 import { createRecordBase, type RecordBase } from './record';
 
 export type DocIcon =
@@ -14,7 +15,7 @@ export type Doc = RecordBase & {
   journalDate: string | null;
   databaseId: string | null;
   order: string | null;
-  values: Record<string, unknown>;
+  values: Record<string, Json>;
 };
 
 export function createDoc(workspaceId: string, title = ''): Doc {
