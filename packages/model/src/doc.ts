@@ -9,7 +9,7 @@ export type Doc = RecordBase & {
   workspaceId: string;
   title: string;
   icon: DocIcon | null;
-  tagIds: string[];
+  tags: Record<string, true>;
   favourite: boolean;
   isTemplate: boolean;
   journalDate: string | null;
@@ -25,7 +25,7 @@ export function createDoc(workspaceId: string, title = ''): Doc {
     workspaceId,
     title,
     icon: null,
-    tagIds: [],
+    tags: {},
     favourite: false,
     isTemplate: false,
     journalDate: null,

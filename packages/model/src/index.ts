@@ -2,7 +2,7 @@ export type { Attachment } from './attachment';
 export { createAttachment, MAX_ATTACHMENT_BYTES } from './attachment';
 export type { Block, BlockType } from './block';
 export { createBlock, createPageBlock } from './block';
-export type { Collection } from './collection';
+export type { Collection, DocMember } from './collection';
 export { createCollection } from './collection';
 export type { Doc, DocIcon } from './doc';
 export { createDoc } from './doc';
