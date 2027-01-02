@@ -1,6 +1,6 @@
 import { v7 as uuidv7 } from 'uuid';
 import type { Json } from './json';
-import type { RichText } from './rich-txt';
+import type { RichText } from './rich-text';
 
 export type BlockType =
   | 'page'

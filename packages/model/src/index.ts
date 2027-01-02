@@ -13,7 +13,7 @@ export type { AnyRecord, Changes, Operation } from './operation';
 export type { Person } from './person';
 export { createPerson } from './person';
 export type { RecordBase, RecordType } from './record';
-export type { RichText, TextSpan } from './rich-txt';
+export type { RichText, TextSpan } from './rich-text';
 export type { Tag } from './tag';
 export { createTag } from './tag';
 export type { Workspace } from './workspace';
